@@ -1,0 +1,50 @@
+# WiFi Billing — Supabase Keep-Alive
+# Proyek Supabase gratis di-pause otomatis setelah 7 hari tanpa aktivitas
+# database. Workflow ini jalan tiap hari dari server GitHub dan melakukan
+# satu query beneran ke database lewat REST API, supaya proyek selalu
+# dianggap aktif dan tidak pernah di-pause.
+#
+# Catatan keamanan: key di bawah ini adalah ANON key (public) Supabase —
+# key yang sama sudah tertanam di kode aplikasi web (supabase-client.js)
+# dan dikirim ke setiap pengunjung. Key ini hanya bisa membaca sesuai
+# aturan RLS; bukan service_role key, dan tidak boleh diganti dengan
+# service_role key.
+#
+# Syarat di database: role anon sudah punya hak SELECT pada tabel tenants
+# (dites 2026-11-25: query mengembalikan HTTP 200 dan satu baris data,
+# jadi tidak perlu GRANT tambahan). Tanpa hak itu query mengembalikan
+# 401 "permission denied for table tenants".
+#
+# Catatan: ini legacy anon key (JWT). Supabase berencana menghentikan
+# legacy API key awal 2027 — kalau nanti workflow gagal karena itu,
+# ganti SUPABASE_ANON_KEY dengan publishable key baru (sb_publishable_...)
+# dari Settings → API Keys proyek oawsmjpibfwpiaebvhot.
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    # Setiap hari 01:00 UTC = 08:00 WIB
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping database Supabase (query tabel tenants)
+        env:
+          SUPABASE_URL: https://oawsmjpibfwpiaebvhot.supabase.co
+          SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9hd3NtanBpYmZ3cGlhZWJ2aG90Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMwODcyNTMsImV4cCI6MjEwODY2MzI1M30.7XUiwHh0UO4v9e8ZNPr_DbR9TgDAE0NZCbD62aMukYk
+        run: |
+          echo "Ping Supabase REST API..."
+          HTTP_CODE=$(curl -s -o /tmp/tenants.json -w "%{http_code}" "$SUPABASE_URL/rest/v1/tenants?select=id&limit=1" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY")
+          echo "HTTP $HTTP_CODE"
+          cat /tmp/tenants.json
+          echo ""
+          if [ "$HTTP_CODE" != "200" ]; then echo "Keep-alive GAGAL (HTTP $HTTP_CODE)"; exit 1; fi
+          echo "Ping Auth health endpoint..."
+          curl -fsS "$SUPABASE_URL/auth/v1/health" -H "apikey: $SUPABASE_ANON_KEY"
+          echo ""
+          echo "Keep-alive OK — $(date -u '+%Y-%m-%d %H:%M UTC')"
