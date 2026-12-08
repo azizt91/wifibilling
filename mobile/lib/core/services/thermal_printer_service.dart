@@ -174,6 +174,108 @@ class ThermalPrinterService {
     await prefs.setString(_prefKeyReceiptFooter, footer);
   }
 
+  /// Sanitasi teks menjadi ASCII murni agar printer thermal ESC/POS tidak mencetak karakter aneh (seperti 'á')
+  String _sanitizeAscii(String text) {
+    return text
+        .replaceAll(RegExp(r'[\u00A0\u202F\u2007\u200B\uFEFF]'), ' ')
+        .replaceAll(RegExp(r'[\u2018\u2019]'), "'")
+        .replaceAll(RegExp(r'[\u201C\u201D]'), '"')
+        .replaceAll(RegExp(r'[\u2013\u2014]'), '-')
+        .replaceAll(RegExp(r'[^\x20-\x7E\n]'), '');
+  }
+
+  /// Format mata uang Rupiah dengan spasi ASCII normal (0x20), mencegah non-breaking space (\u00A0) yang tercetak 'á'
+  String _formatRupiah(double amount) {
+    final isNeg = amount < 0;
+    final formatted = NumberFormat('#,##0', 'id_ID').format(amount.abs().round());
+    final clean = _sanitizeAscii(formatted);
+    return '${isNeg ? '-' : ''}Rp $clean';
+  }
+
+  /// Membungkus teks per kata (word-wrap) sesuai lebar kolom kertas (32 kolom untuk 58mm, 48 kolom untuk 80mm)
+  List<String> _wrapText(String text, int maxWidth, {bool balanced = true}) {
+    final clean = _sanitizeAscii(text).trim();
+    if (clean.isEmpty) return [];
+    if (clean.length <= maxWidth) return [clean];
+
+    final rawWords = clean.split(RegExp(r'\s+'));
+    final words = <String>[];
+    for (final w in rawWords) {
+      if (w.length <= maxWidth) {
+        words.add(w);
+      } else {
+        for (int i = 0; i < w.length; i += maxWidth) {
+          final end = (i + maxWidth < w.length) ? i + maxWidth : w.length;
+          words.add(w.substring(i, end));
+        }
+      }
+    }
+
+    // Hitung jumlah baris minimum (greedy)
+    final greedyLines = <String>[];
+    String cur = '';
+    for (final w in words) {
+      if (cur.isEmpty) {
+        cur = w;
+      } else if (cur.length + 1 + w.length <= maxWidth) {
+        cur = '$cur $w';
+      } else {
+        greedyLines.add(cur);
+        cur = w;
+      }
+    }
+    if (cur.isNotEmpty) greedyLines.add(cur);
+
+    if (!balanced || greedyLines.length <= 1 || words.length > 60) {
+      return greedyLines;
+    }
+
+    // Balanced wrap untuk teks rata tengah agar proporsional & tidak ada kata pendek terpisah sendirian
+    final n = words.length;
+    final kCount = greedyLines.length;
+    final avgLen = clean.length / kCount;
+
+    int segLen(int i, int j) {
+      int len = words[i].length;
+      for (int t = i + 1; t <= j; t++) {
+        len += 1 + words[t].length;
+      }
+      return len;
+    }
+
+    const double inf = 1e12;
+    final dp = List.generate(kCount + 1, (_) => List<double>.filled(n + 1, inf));
+    final parent = List.generate(kCount + 1, (_) => List<int>.filled(n + 1, -1));
+    dp[0][0] = 0;
+
+    for (int k = 1; k <= kCount; k++) {
+      for (int i = k; i <= n; i++) {
+        for (int j = k - 1; j < i; j++) {
+          if (dp[k - 1][j] >= inf) continue;
+          final len = segLen(j, i - 1);
+          if (len > maxWidth) continue;
+          final diff = len - avgLen;
+          final cost = dp[k - 1][j] + diff * diff;
+          if (cost < dp[k][i]) {
+            dp[k][i] = cost;
+            parent[k][i] = j;
+          }
+        }
+      }
+    }
+
+    if (dp[kCount][n] >= inf) return greedyLines;
+
+    final result = <String>[];
+    int idx = n;
+    for (int k = kCount; k >= 1; k--) {
+      final start = parent[k][idx];
+      result.insert(0, words.sublist(start, idx).join(' '));
+      idx = start;
+    }
+    return result;
+  }
+
   /// Cetak Struk Uji Coba (Test Print)
   Future<bool> printTestReceipt({String? storeName}) async {
     final connected = await isConnected();
@@ -186,14 +288,15 @@ class ThermalPrinterService {
 
     final profile = await CapabilityProfile.load();
     final is80mm = _paperSize == ThermalPaperSize.mm80;
+    final maxCols = is80mm ? 48 : 32;
     final generator = Generator(
       is80mm ? PaperSize.mm80 : PaperSize.mm58,
       profile,
     );
 
-    final displayName = (storeName != null && storeName.trim().isNotEmpty)
+    final displayName = _sanitizeAscii((storeName != null && storeName.trim().isNotEmpty)
         ? storeName.trim().toUpperCase()
-        : 'WIFI BILLING SYSTEM';
+        : 'WIFI BILLING SYSTEM');
 
     List<int> bytes = [];
 
@@ -229,10 +332,12 @@ class ThermalPrinterService {
       styles: const PosStyles(align: PosAlign.left, bold: true),
     );
     bytes += generator.hr();
-    bytes += generator.text(
-      'Printer siap digunakan untuk mencetak struk tagihan pelanggan.',
-      styles: const PosStyles(align: PosAlign.center),
-    );
+    for (final line in _wrapText('Printer siap digunakan untuk mencetak struk tagihan pelanggan.', maxCols)) {
+      bytes += generator.text(
+        line,
+        styles: const PosStyles(align: PosAlign.center),
+      );
+    }
     bytes += generator.feed(3);
     bytes += generator.cut();
 
@@ -266,17 +371,16 @@ class ThermalPrinterService {
 
     final profile = await CapabilityProfile.load();
     final is80mm = _paperSize == ThermalPaperSize.mm80;
+    final maxCols = is80mm ? 48 : 32;
     final generator = Generator(is80mm ? PaperSize.mm80 : PaperSize.mm58, profile);
-
-    final currencyFormat = NumberFormat.currency(locale: 'id_ID', symbol: 'Rp ', decimalDigits: 0);
 
     List<int> bytes = [];
     bytes += generator.reset();
 
     // 1. Header ISP / Tenant
-    final displayName = (ispName != null && ispName.trim().isNotEmpty)
+    final displayName = _sanitizeAscii((ispName != null && ispName.trim().isNotEmpty)
         ? ispName.trim().toUpperCase()
-        : 'WIFI BILLING SYSTEM';
+        : 'WIFI BILLING SYSTEM');
 
     // Sesuaikan font agar proporsional dan tidak terpotong (terutama di 58mm dengan 32 kolom)
     bytes += generator.text(
@@ -294,15 +398,19 @@ class ThermalPrinterService {
     );
 
     if (ispAddress != null && ispAddress.trim().isNotEmpty) {
-      bytes += generator.text(
-        ispAddress.trim(),
-        styles: const PosStyles(align: PosAlign.center),
-      );
+      for (final rawAddr in ispAddress.trim().split('\n')) {
+        for (final line in _wrapText(rawAddr, maxCols)) {
+          bytes += generator.text(
+            line,
+            styles: const PosStyles(align: PosAlign.center),
+          );
+        }
+      }
     }
 
     if (ispPhone != null && ispPhone.trim().isNotEmpty) {
       bytes += generator.text(
-        'WA/Telp: ${ispPhone.trim()}',
+        _sanitizeAscii('WA/Telp: ${ispPhone.trim()}'),
         styles: const PosStyles(align: PosAlign.center),
       );
     }
@@ -330,19 +438,19 @@ class ThermalPrinterService {
     // 3. Rincian Pelanggan & Tagihan
     bytes += generator.row([
       PosColumn(text: 'Pelanggan', width: is80mm ? 4 : 5),
-      PosColumn(text: ': $customerName', width: is80mm ? 8 : 7, styles: const PosStyles(bold: true)),
+      PosColumn(text: ': ${_sanitizeAscii(customerName)}', width: is80mm ? 8 : 7, styles: const PosStyles(bold: true)),
     ]);
 
     if (idpl != null && idpl.isNotEmpty) {
       bytes += generator.row([
         PosColumn(text: 'ID Pelanggan', width: is80mm ? 4 : 5),
-        PosColumn(text: ': $idpl', width: is80mm ? 8 : 7),
+        PosColumn(text: ': ${_sanitizeAscii(idpl)}', width: is80mm ? 8 : 7),
       ]);
     }
 
     bytes += generator.row([
       PosColumn(text: 'Periode', width: is80mm ? 4 : 5),
-      PosColumn(text: ': $period', width: is80mm ? 8 : 7),
+      PosColumn(text: ': ${_sanitizeAscii(period)}', width: is80mm ? 8 : 7),
     ]);
 
     // Evaluasi status yang tepat secara cerdas & matematis
@@ -384,7 +492,7 @@ class ThermalPrinterService {
     bytes += generator.row([
       PosColumn(text: 'Total Tagihan', width: is80mm ? 5 : 6),
       PosColumn(
-        text: currencyFormat.format(totalAmount),
+        text: _formatRupiah(totalAmount),
         width: is80mm ? 7 : 6,
         styles: const PosStyles(align: PosAlign.right, bold: true),
       ),
@@ -393,7 +501,7 @@ class ThermalPrinterService {
     bytes += generator.row([
       PosColumn(text: 'Jumlah Bayar', width: is80mm ? 5 : 6),
       PosColumn(
-        text: currencyFormat.format(actualPaid),
+        text: _formatRupiah(actualPaid),
         width: is80mm ? 7 : 6,
         styles: const PosStyles(align: PosAlign.right, bold: true),
       ),
@@ -404,7 +512,7 @@ class ThermalPrinterService {
       bytes += generator.row([
         PosColumn(text: 'Sisa Tagihan', width: is80mm ? 5 : 6),
         PosColumn(
-          text: currencyFormat.format(sisa > 0 ? sisa : 0),
+          text: _formatRupiah(sisa > 0 ? sisa : 0),
           width: is80mm ? 7 : 6,
           styles: const PosStyles(align: PosAlign.right, bold: true),
         ),
@@ -413,12 +521,14 @@ class ThermalPrinterService {
 
     bytes += generator.hr(ch: '=');
 
-    // 5. Catatan Footer Dinamis
+    // 5. Catatan Footer Dinamis (Word-wrap per kata agar tidak ada huruf terpotong di 58mm/80mm)
     if (adminName != null && adminName.isNotEmpty) {
-      bytes += generator.text(
-        'Kasir/Petugas: $adminName',
-        styles: const PosStyles(align: PosAlign.center),
-      );
+      for (final line in _wrapText('Kasir/Petugas: $adminName', maxCols)) {
+        bytes += generator.text(
+          line,
+          styles: const PosStyles(align: PosAlign.center),
+        );
+      }
     }
 
     final footerContent = (receiptFooter != null && receiptFooter.trim().isNotEmpty)
@@ -428,10 +538,9 @@ class ThermalPrinterService {
             : 'Terima kasih atas pembayaran Anda.\nSimpan struk ini sebagai bukti pembayaran sah.');
 
     for (final line in footerContent.split('\n')) {
-      final cleanLine = line.trim();
-      if (cleanLine.isNotEmpty) {
+      for (final wrappedLine in _wrapText(line, maxCols, balanced: true)) {
         bytes += generator.text(
-          cleanLine,
+          wrappedLine,
           styles: const PosStyles(align: PosAlign.center),
         );
       }

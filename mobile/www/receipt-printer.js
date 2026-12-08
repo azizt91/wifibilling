@@ -81,14 +81,113 @@ class ReceiptPrinter {
     }
 
     /**
-     * Helper formatting mata uang Rupiah
+     * Helper formatting mata uang Rupiah (menggunakan spasi ASCII normal agar aman di printer thermal ESC/POS)
      */
     formatRupiah(amount) {
-        return new Intl.NumberFormat('id-ID', {
-            style: 'currency',
-            currency: 'IDR',
-            minimumFractionDigits: 0
-        }).format(amount || 0);
+        const num = Math.round(Number(amount || 0));
+        const absFormatted = new Intl.NumberFormat('id-ID', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 0
+        }).format(Math.abs(num)).replace(/[\u00A0\u202F\u2007\u200B\uFEFF]/g, ' ');
+        return (num < 0 ? '-Rp ' : 'Rp ') + absFormatted;
+    }
+
+    /**
+     * Sanitasi teks menjadi karakter ASCII murni agar printer thermal ESC/POS tidak mencetak karakter aneh (seperti 'á')
+     */
+    sanitizeThermalText(text) {
+        return String(text ?? '')
+            .replace(/[\u00A0\u202F\u2007\u200B\uFEFF]/g, ' ')
+            .replace(/[\u2018\u2019]/g, "'")
+            .replace(/[\u201C\u201D]/g, '"')
+            .replace(/[\u2013\u2014]/g, '-')
+            .replace(/[^\x20-\x7E\n]/g, '');
+    }
+
+    /**
+     * Membungkus teks per kata (word-wrap) sesuai lebar kolom kertas thermal (32 kolom untuk 58mm, 48 kolom untuk 80mm).
+     * Jika balanced=true (ideal untuk teks rata tengah), baris dibagi seimbang agar tidak ada kata pendek terpisah sendirian.
+     */
+    wrapThermalText(text, maxWidth, balanced = true) {
+        const clean = this.sanitizeThermalText(text).trim();
+        if (!clean) return [];
+        if (clean.length <= maxWidth) return [clean];
+
+        const rawWords = clean.split(/\s+/);
+        const words = [];
+        for (const w of rawWords) {
+            if (w.length <= maxWidth) {
+                words.push(w);
+            } else {
+                for (let i = 0; i < w.length; i += maxWidth) {
+                    words.push(w.slice(i, i + maxWidth));
+                }
+            }
+        }
+
+        // Hitung greedy wrap terlebih dahulu untuk mendapatkan jumlah baris minimum
+        const greedyLines = [];
+        let cur = '';
+        for (const w of words) {
+            if (!cur) {
+                cur = w;
+            } else if (cur.length + 1 + w.length <= maxWidth) {
+                cur += ' ' + w;
+            } else {
+                greedyLines.push(cur);
+                cur = w;
+            }
+        }
+        if (cur) greedyLines.push(cur);
+
+        if (!balanced || greedyLines.length <= 1 || words.length > 60) {
+            return greedyLines;
+        }
+
+        // Balanced wrap: bagi kata ke tepat K = greedyLines.length baris dengan panjang paling seimbang
+        const n = words.length;
+        const K = greedyLines.length;
+        const avgLen = clean.length / K;
+
+        // Precompute panjang segmen words[i..j]
+        const segLen = (i, j) => {
+            let len = words[i].length;
+            for (let t = i + 1; t <= j; t++) len += 1 + words[t].length;
+            return len;
+        };
+
+        // DP: dp[k][i] = biaya minimum memecah i kata pertama menjadi k baris
+        const INF = 1e12;
+        const dp = Array.from({ length: K + 1 }, () => new Array(n + 1).fill(INF));
+        const parent = Array.from({ length: K + 1 }, () => new Array(n + 1).fill(-1));
+        dp[0][0] = 0;
+
+        for (let k = 1; k <= K; k++) {
+            for (let i = k; i <= n; i++) {
+                for (let j = k - 1; j < i; j++) {
+                    if (dp[k - 1][j] >= INF) continue;
+                    const len = segLen(j, i - 1);
+                    if (len > maxWidth) continue;
+                    const diff = len - avgLen;
+                    const cost = dp[k - 1][j] + diff * diff;
+                    if (cost < dp[k][i]) {
+                        dp[k][i] = cost;
+                        parent[k][i] = j;
+                    }
+                }
+            }
+        }
+
+        if (dp[K][n] >= INF) return greedyLines;
+
+        const result = [];
+        let idx = n;
+        for (let k = K; k >= 1; k--) {
+            const start = parent[k][idx];
+            result.unshift(words.slice(start, idx).join(' '));
+            idx = start;
+        }
+        return result;
     }
 
     /**
@@ -756,8 +855,9 @@ class ReceiptPrinter {
         const bytes = [];
         const pushBytes = (...arr) => bytes.push(...arr);
         const pushText = (text) => {
+            const safeText = this.sanitizeThermalText(text);
             const encoder = new TextEncoder();
-            const encoded = encoder.encode(text);
+            const encoded = encoder.encode(safeText);
             for (let i = 0; i < encoded.length; i++) {
                 bytes.push(encoded[i]);
             }
@@ -767,9 +867,19 @@ class ReceiptPrinter {
             pushText(text + '\n');
         };
 
+        const pushWrappedLines = (text, balanced = true) => {
+            const rawLines = String(text ?? '').split('\n');
+            for (const rawLine of rawLines) {
+                const wrapped = this.wrapThermalText(rawLine, maxCols, balanced);
+                for (const line of wrapped) {
+                    pushLine(line);
+                }
+            }
+        };
+
         const pushRow = (left, right) => {
-            const leftStr = String(left || '');
-            const rightStr = String(right || '');
+            const leftStr = this.sanitizeThermalText(left);
+            const rightStr = this.sanitizeThermalText(right);
             const spaces = maxCols - leftStr.length - rightStr.length;
             if (spaces > 0) {
                 pushLine(leftStr + ' '.repeat(spaces) + rightStr);
@@ -786,10 +896,10 @@ class ReceiptPrinter {
         pushBytes(ESC, 0x61, 0x01); // Center
         pushBytes(ESC, 0x45, 0x01); // Bold ON
         pushBytes(GS, 0x21, 0x00);  // Normal size (jangan double width pada 58mm agar teks tidak meluber)
-        pushLine(data.appName.toUpperCase());
+        pushWrappedLines(data.appName.toUpperCase(), true);
         pushBytes(ESC, 0x45, 0x00); // Bold OFF
-        pushLine(data.appAddress);
-        pushLine('WA/CS: ' + data.appPhone);
+        pushWrappedLines(data.appAddress, true);
+        pushWrappedLines('WA/CS: ' + data.appPhone, true);
 
         // Divider
         pushLine('-'.repeat(maxCols));
@@ -828,14 +938,11 @@ class ReceiptPrinter {
 
         pushLine('='.repeat(maxCols));
 
-        // Footer Dinamis
+        // Footer Dinamis (Word-wrap per kata agar tidak ada huruf terpotong di kertas 58mm/80mm)
         pushBytes(ESC, 0x61, 0x01); // Center
-        for (const line of data.footerText.split('\n')) {
-            const clean = line.trim();
-            if (clean) pushLine(clean);
-        }
+        pushWrappedLines(data.footerText, true);
         pushBytes(ESC, 0x45, 0x01);
-        pushLine(data.appName);
+        pushWrappedLines(data.appName, true);
         pushBytes(ESC, 0x45, 0x00);
 
         // Feed paper

@@ -2,7 +2,7 @@
 import { supabase } from './supabase-client.js';
 import { checkAuth, requireRole } from './auth.js';
 import { getWhatsAppNumber, getQRISInfo, getAppSettings } from './apply-settings.js';
-import { receiptPrinter } from './receipt-printer.js';
+import { receiptPrinter } from './receipt-printer.js?v=2.1.0';
 
 let currentUser = null;
 let currentProfile = null;

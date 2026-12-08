@@ -1,7 +1,7 @@
 import { supabase } from './supabase-client.js';
 import { requireRole, initLogout } from './auth.js';
 import { getCurrentAdminName, showNotificationResult, sendCustomerPaymentNotification } from './whatsapp-notification.js'; // Pastikan `sendCustomerPaymentNotification` ada di sini
-import { receiptPrinter } from './receipt-printer.js';
+import { receiptPrinter } from './receipt-printer.js?v=2.1.0';
 
 
 document.addEventListener('DOMContentLoaded', () => {

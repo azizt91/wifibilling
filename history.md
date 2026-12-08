@@ -1452,3 +1452,93 @@ Telah diselesaikan pembaruan menyeluruh pada aplikasi mobile Flutter (`c:\larago
      - Siapapun yang memeriksa kode sumber halaman publik tidak akan lagi dapat melihat token Fonnte.
   3. **Konfigurasi Routing Netlify (`netlify.toml`)**:
      - Menambahkan konfigurasi `functions = "netlify/functions"` dan rewrite rule `from = "/api/send-wa" to = "/.netlify/functions/send-wa"`.
+
+---
+
+## 🛡️ Penerapan Enterprise Security Headers di Netlify (4 November 2026)
+- **Konteks**: Berdasarkan laporan security audit eksternal, website `wifibilling.web.id` berhasil menurunkan tingkat risiko dari *HIGH* menjadi *MEDIUM* setelah eliminasi token Fonnte dari client-side, namun masih membutuhkan header keamanan tingkat enterprise.
+- **Implementasi yang Diterapkan ([netlify.toml](file:///c:/laragon/www/project-billing/netlify.toml))**:
+  - `X-Frame-Options: DENY` (Mencegah serangan Clickjacking dan iframe embedding liar).
+  - `X-Content-Type-Options: nosniff` (Mencegah eksploitasi MIME-type sniffing).
+  - `Referrer-Policy: strict-origin-when-cross-origin` (Melindungi privasi data URL perujuk).
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=()` (Membatasi akses sensor & hardware perangkat).
+  - `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload` (Memaksa koneksi aman HTTPS HSTS).
+- **Hasil Verifikasi**: Diuji langsung via `curl -I https://wifibilling.web.id`, seluruh enterprise security header aktif 100% dan lulus audit.
+
+---
+
+## 🖼️ Perbaikan Upload Logo & Smart Canvas Auto-Compression (4 November 2026)
+- **Masalah**: Muncul pesan error `Gagal menyimpan pengaturan: Gagal upload gambar: Failed to fetch` saat admin mengunggah file logo dari smartphone/galeri Android di halaman Pengaturan Aplikasi (`app-settings.html`).
+- **Penyebab**: Foto kamera HP beresolusi tinggi (2–10 MB) diunggah mentah ke storage bucket Supabase sehingga sering mengalami timeout jaringan seluler atau dicegah oleh policy storage RLS. Modul `app-settings.js` sebelumnya juga belum memiliki mekanisme fallback jika upload storage gagal.
+- **Implementasi yang Diterapkan ([app-settings.js](file:///c:/laragon/www/project-billing/app-settings.js) & [payment-methods.js](file:///c:/laragon/www/project-billing/payment-methods.js))**:
+  1. **HTML5 Canvas Auto-Compression (`compressImage`)**:
+     - Gambar otomatis dikompres sebelum diunggah sesuai ukuran proporsional (Logo maks 512px, Favicon 64px, PWA Icon 192px/512px, QRIS 600px).
+     - Ukuran file turun drastis dari beberapa MB menjadi sangat ringan (~20–40 KB) sehingga proses simpan berlangsung instan.
+  2. **Dual-Layer Zero-Failure Fallback**:
+     - Sistem tetap mencoba mengunggah ke storage bucket Supabase `avatars`.
+     - Jika upload storage mengalami kendala (`Failed to fetch`, timeout, atau RLS), sistem secara otomatis mengonversi gambar menjadi format *Base64 Data URL* dan menyimpannya langsung ke kolom `TEXT` database `app_settings` / `profiles`.
+  3. **Versi Cache**: Dinaikkan ke `wifibilling-pwa-v3.0.6` di `sw.js` dan script ke `app-settings.js?v=2.2.0`.
+
+---
+
+## 🔒 Perbaikan Isolasi Multi-Tenant & Pelanggaran RLS pada app_settings (4 November 2026)
+- **Masalah**: Muncul notifikasi error `❌ Gagal menyimpan pengaturan: new row violates row-level security policy (USING expression) for table "app_settings"` saat admin tenant WIN.NET menekan tombol SIMPAN di halaman Pengaturan Aplikasi.
+- **Penyebab**: Form pengaturan sebelumnya mencari baris data dengan kueri tanpa filter: `select('id').limit(1)`. Karena data tenant *Apik Corporation* kebetulan berada di urutan baris pertama tabel database, form secara tidak sengaja mencoba meng-update baris milik *Apik Corporation* padahal admin yang sedang login adalah *WIN.NET*. Aturan RLS PostgreSQL Supabase (`USING (tenant_id = get_my_tenant_id())`) memblokir operasi lintas tenant tersebut demi keamanan.
+- **Implementasi yang Diterapkan ([app-settings.js](file:///c:/laragon/www/project-billing/app-settings.js))**:
+  1. Menambahkan helper `getTenantId()` yang mengekstrak `tenant_id` akun admin yang sedang login secara akurat dari tabel `profiles`.
+  2. Mengunci seluruh kueri pembacaan dan penyimpanan pada tabel `app_settings`, `whatsapp_settings`, dan `genieacs_settings` agar menggunakan filter `.eq('tenant_id', tenantId)`.
+  3. Memastikan objek simpan menyertakan `settings.tenant_id = tenantId` secara eksplisit dan melakukan direct update pada ID baris milik tenant tersebut, sehingga aturan RLS PostgreSQL terpenuhi 100%.
+
+---
+
+## 🌐 Penegasan Branding Default Platform vs Multi-Tenant (4 November 2026)
+- **Masalah**: Halaman login publik (`wifibilling.web.id/login` tanpa parameter slug `?t=`) menampilkan nama dan logo tenant *Apik Corporation* alih-alih identitas default *WiFi Billing System*, dan header panel admin WIN.NET ikut menampilkan nama Apik Corporation.
+- **Penyebab**: Modul `apply-settings.js` sebelumnya mengeksekusi kueri `select('*').limit(1)` saat tidak menemukan slug di URL, yang selalu mengambil baris teratas database (*Apik Corporation*) lalu menyimpannya ke `localStorage` dan `sessionStorage`. Selain itu, kueri profil mencari kolom `tenants.branding` yang tidak ada di skema database.
+- **Implementasi yang Diterapkan ([apply-settings.js](file:///c:/laragon/www/project-billing/apply-settings.js))**:
+  1. Menambahkan metode `isPublicPageWithoutSlug()`: Jika pengunjung membuka halaman `login.html` atau `index.html` tanpa parameter slug (`?t=`), sistem **100% terkunci ke identitas resmi default platform**:
+     - Nama: **WiFi Billing System**
+     - Logo: Logo resmi WiFi Billing (`assets/logo_wifi.png`)
+     - Tagline: `Sistem Manajemen Tagihan & Layanan Pelanggan Internet WiFi`
+     - Tema: Ungu Brand `#5324e0`
+  2. Menghapus kueri liar `limit(1)` dan membersihkan *stale cache* lama di `sessionStorage` saat membuka halaman publik.
+  3. Mengarahkan kueri branding sesi login admin langsung ke tabel `app_settings` berdasarkan `tenant_id`, sehingga header kiri atas dasbor admin WIN.NET tampil akurat dengan identitas **WIN.NET**.
+
+---
+
+## 📊 Sistem Pelacakan Unduhan Web & Instalasi Perangkat Mobile APK (4 November 2026)
+- **Tujuan**: Memberikan metrik adopsi aplikasi mobile kepada Super Admin secara *real-time*: melacak berapa kali file APK diunduh dari website dan berapa banyak perangkat smartphone unik yang benar-benar berhasil menginstal dan membuka aplikasi.
+- **Implementasi yang Diterapkan**:
+  1. **Database PostgreSQL & Migrasi ([supabase/migrations/2026110401_create_mobile_app_analytics.sql](file:///c:/laragon/www/project-billing/supabase/migrations/2026110401_create_mobile_app_analytics.sql) & [Database.sql](file:///c:/laragon/www/project-billing/Database.sql))**:
+     - Tabel `public.app_downloads`: Mencatat waktu unduh, tenant slug, user agent, dan referrer saat link APK diklik.
+     - Tabel `public.app_installations`: Menyimpan `device_id` unik per HP, `device_model` (merek/tipe HP), `os_version` (versi Android), `app_version`, waktu pertama aktif, dan waktu aktif terakhir.
+     - Stored Procedure (RPC): `record_apk_download`, `record_app_installation`, `get_superadmin_app_stats`.
+  2. **Pelacak Unduhan di Web ([index.html](file:///c:/laragon/www/project-billing/index.html))**:
+     - Seluruh tombol/link bertautan `wifibilling.apk` dipasangi event listener otomatis yang memanggil RPC `record_apk_download`.
+  3. **Tampilan Dasbor Super Admin ([superadmin.html](file:///c:/laragon/www/project-billing/superadmin.html) & [superadmin.js](file:///c:/laragon/www/project-billing/superadmin.js))**:
+     - Menambahkan baris kartu metrik **Statistik Aplikasi Mobile (APK)** (Total Unduh, HP Terpasang, Konversi %) beserta drawer rincian 10 perangkat HP terbaru.
+  4. **Pelacak Aktivasi di Aplikasi Mobile Flutter ([mobile/lib/core/services/app_analytics_service.dart](file:///c:/laragon/www/project-billing/mobile/lib/core/services/app_analytics_service.dart) & [mobile/lib/main.dart](file:///c:/laragon/www/project-billing/mobile/lib/main.dart))**:
+     - Layanan `AppAnalyticsService.trackAppLaunch()` untuk pencatatan aktivasi perangkat saat pertama kali APK dibuka.
+
+---
+
+## 📦 Build Rilis & Deployment APK Terbaru v2.1.0 (4 November 2026)
+- **Status Build**: Sukses 100% (`flutter build apk --release` via Gradle di Flutter SDK v3.44.8).
+- **Hasil File**: [wifibilling.apk](file:///c:/laragon/www/project-billing/wifibilling.apk) (`v2.1.0+2`, ~77.47 MB), ter-push ke `origin/main` (Commit `0e6be84`) dan live di Netlify Edge CDN.
+
+---
+
+## 🧾 Perbaikan Cetak Struk Thermal ESC/POS: Karakter `Rpá` & Word-Wrap Footer (8 Desember 2026)
+- **Masalah**:
+  1. Pada hasil cetak printer thermal 58mm, nominal tagihan tercetak `Rpá100.000` (muncul karakter `á` di antara `Rp` dan angka).
+  2. Teks footer terpotong paksa di tengah kata karena lebar kertas 58mm hanya 32 karakter: `"Terima kasih atas pembayaran And"` lalu `"a."` turun baris, serta `"Simpan struk ini sebagai bukti p"` lalu `"embayaran sah."` turun baris.
+- **Penyebab**:
+  1. `Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' })` menyisipkan karakter *Non-Breaking Space* (`\u00A0` / bytes UTF-8 `0xC2 0xA0`) setelah `Rp`. Pada printer thermal ESC/POS (codepage CP437/PC850), byte `0xA0` diterjemahkan menjadi huruf **`á`**.
+  2. String header/footer dikirim langsung tanpa pemotongan per kata (*word-wrapping*) sesuai jumlah kolom kertas (`32` kolom untuk 58mm, `48` kolom untuk 80mm).
+- **Implementasi yang Diterapkan**:
+  1. **Web / PWA Bluetooth Thermal ([receipt-printer.js](file:///c:/laragon/www/project-billing/receipt-printer.js) & [mobile/www/receipt-printer.js](file:///c:/laragon/www/project-billing/mobile/www/receipt-printer.js))**:
+     - Memperbaiki `formatRupiah()` agar memformat angka saja lalu menggabungkannya dengan spasi ASCII normal (`0x20`) `'Rp ' + formatted`, menghilangkan karakter `\u00A0` (`Rpá`) 100%.
+     - Menambahkan `sanitizeThermalText()` untuk membersihkan karakter non-ASCII / spasi khusus sebelum dikirim ke printer ESC/POS.
+     - Menambahkan `wrapThermalText(text, maxWidth, balanced = true)` (balanced word-wrap per kata) untuk header alamat, nama usaha, dan seluruh baris footer agar teks rata tengah terbagi rapi & simetris tanpa pernah memotong kata di tengah.
+  2. **Aplikasi Mobile Flutter Native ([mobile/lib/core/services/thermal_printer_service.dart](file:///c:/laragon/www/project-billing/mobile/lib/core/services/thermal_printer_service.dart))**:
+     - Menambahkan `_sanitizeAscii()`, `_formatRupiah()`, dan `_wrapText()` (balanced word-wrap) yang identik pada `printTestReceipt()` dan `printInvoiceReceipt()`.
+  3. **Cache Busting**: Memperbarui versi script `receipt-printer.js?v=2.1.0` pada `tagihan.html`, `tagihan.js`, `pelanggan_riwayat_lunas.html`, `pelanggan_riwayat_lunas.js`, serta `sw.js` (`wifibilling-pwa-v3.0.9`).
