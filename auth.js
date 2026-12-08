@@ -5,6 +5,8 @@ import { supabase } from './supabase-client.js';
 const OWNER_DANA_NUMBER = '089609497390';
 const OWNER_DANA_NAME = 'Taufiq Aziz';
 const OWNER_WA_PHONE = '6281914170701';
+const PRO_LIFETIME_PRICE = 250000;
+const PRO_LIFETIME_PLAN_NAME = 'Pro Lifetime (Unlimited)';
 
 const escapeHtml = (str) => {
     if (!str) return '';
@@ -100,10 +102,12 @@ export async function requireRole(requiredRole) {
     }
 }
 
-// --- Penegakan Masa Aktif & Masa Tenggang Langganan SaaS ---
+// --- Penegakan Masa Aktif, Trial & Masa Tenggang SaaS ---
 // Aturan:
-// - Hari H s/d Hari ke-3: Masa Tenggang (Grace Period) -> Banner peringatan + tombol bayar
-// - Hari ke-4 ke atas ATAU status 'suspended': Kunci Total (Hard Lock) -> Layar terkunci
+// - Status 'active' & subscription_expires_at = NULL => Pro Lifetime (Aktif Selamanya, tanpa banner)
+// - Masa Trial Aktif (daysOverdue < 0) => Banner halus di atas + tombol Upgrade Pro Lifetime (QRIS)
+// - Hari H s/d Hari ke-3: Masa Tenggang (Grace Period) => Banner peringatan + tombol Aktifkan Pro Lifetime (QRIS)
+// - Hari ke-4 ke atas ATAU status 'suspended': Kunci Total (Hard Lock) => Layar penuh QRIS & DANA
 export async function enforceTenantSubscription(tenantId, user) {
     if (!tenantId) return;
 
@@ -116,7 +120,7 @@ export async function enforceTenantSubscription(tenantId, user) {
 
         if (error || !tenant) return;
 
-        const status = tenant.subscription_status || 'trial';
+        const status = (tenant.subscription_status || 'trial').toLowerCase();
         const expiresAt = tenant.subscription_expires_at ? new Date(tenant.subscription_expires_at) : null;
         
         // Jika status aktif dan tidak memiliki tanggal kedaluwarsa (null) => Lifetime (aktif selamanya)
@@ -136,18 +140,59 @@ export async function enforceTenantSubscription(tenantId, user) {
         const isHardLocked = isSuspended || daysOverdue >= 4;
         // Masa tenggang dari Hari H (0) sampai Hari ke-3
         const isGracePeriod = !isHardLocked && daysOverdue >= 0 && daysOverdue <= 3;
+        // Masa Trial aktif (belum habis, daysOverdue < 0)
+        const isActiveTrial = !isHardLocked && !isGracePeriod && expiresAt !== null && daysOverdue < 0;
 
         if (isHardLocked) {
             showHardLockOverlay(tenant, daysOverdue, isSuspended);
         } else if (isGracePeriod) {
             showGracePeriodBanner(tenant, daysOverdue);
+        } else if (isActiveTrial) {
+            showTrialInfoBanner(tenant, Math.abs(daysOverdue));
         }
     } catch (err) {
         console.warn('[auth.js] Error checking tenant subscription:', err);
     }
 }
 
-// Tampilkan Banner Peringatan Masa Tenggang (Hari 1 s/d 3)
+// Fase 1: Tampilkan Banner Info Free Trial (Hari 1 s/d 14) agar mitra bisa bayar/upgrade kapan saja
+function showTrialInfoBanner(tenant, daysLeft) {
+    if (document.getElementById('saas-trial-info-banner')) return;
+
+    const banner = document.createElement('div');
+    banner.id = 'saas-trial-info-banner';
+    banner.className = 'sticky top-0 z-[9998] bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 text-white px-4 py-2 shadow-md flex flex-wrap items-center justify-between gap-2.5 text-xs';
+
+    banner.innerHTML = `
+        <div class="flex items-center gap-2 flex-1 min-w-[260px]">
+            <span class="text-sm flex-shrink-0">✨</span>
+            <div class="leading-snug">
+                <strong>Mode Free Trial</strong> — Sisa <strong>${daysLeft} hari lagi</strong> (Maks 20 Pelanggan).
+                Sudah cocok? Upgrade sekali bayar <strong>Rp ${PRO_LIFETIME_PRICE.toLocaleString('id-ID')}</strong> untuk <strong>Unlimited & Aktif Selamanya</strong>.
+            </div>
+        </div>
+        <div class="flex items-center gap-2 flex-shrink-0">
+            <button type="button" id="btn-open-trial-pay" class="px-3.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-extrabold hover:bg-amber-300 shadow-sm transition active:scale-95 flex items-center gap-1.5 text-xs">
+                <span>👑</span> Upgrade Pro Lifetime
+            </button>
+            <button type="button" id="btn-close-trial-banner" class="p-1 hover:bg-white/20 rounded-md text-white/80 hover:text-white text-sm leading-none" title="Sembunyikan sementara">
+                &times;
+            </button>
+        </div>
+    `;
+
+    document.body.prepend(banner);
+
+    document.getElementById('btn-close-trial-banner')?.addEventListener('click', () => {
+        banner.remove();
+    });
+
+    document.getElementById('btn-open-trial-pay')?.addEventListener('click', () => {
+        showPaymentModal(tenant);
+    });
+}
+
+// Fase 2: Tampilkan Banner Peringatan Masa Tenggang (Hari 0 s/d 3 setelah trial habis)
 function showGracePeriodBanner(tenant, daysOverdue) {
     if (document.getElementById('saas-grace-period-banner')) return;
 
@@ -157,10 +202,10 @@ function showGracePeriodBanner(tenant, daysOverdue) {
 
     let message = '';
     if (daysOverdue === 0) {
-        message = '⏳ <strong>Masa aktif langganan Anda BERAKHIR HARI INI.</strong> Harap lakukan perpanjangan dalam 3 hari ke depan sebelum sistem terkunci otomatis pada hari ke-4.';
+        message = `⏳ <strong>Masa Free Trial Anda BERAKHIR HARI INI.</strong> Aktifkan <strong>Pro Lifetime (Rp ${PRO_LIFETIME_PRICE.toLocaleString('id-ID')} sekali bayar)</strong> dalam 3 hari ke depan sebelum sistem terkunci otomatis.`;
     } else {
         const sisaHari = 4 - daysOverdue;
-        message = `⚠️ <strong>Peringatan:</strong> Masa aktif langganan telah habis (lewat ${daysOverdue} hari). Masa tenggang tersisa <strong>${sisaHari} hari lagi</strong> sebelum sistem terkunci total pada hari ke-4.`;
+        message = `⚠️ <strong>Masa Free Trial telah berakhir</strong> (lewat ${daysOverdue} hari). Masa tenggang tersisa <strong>${sisaHari} hari lagi</strong> sebelum sistem terkunci otomatis pada hari ke-4.`;
     }
 
     banner.innerHTML = `
@@ -170,7 +215,7 @@ function showGracePeriodBanner(tenant, daysOverdue) {
         </div>
         <div class="flex items-center gap-2 flex-shrink-0">
             <button type="button" id="btn-open-grace-pay" class="px-3.5 py-1.5 rounded-lg bg-white text-rose-700 font-extrabold hover:bg-rose-50 shadow-sm transition active:scale-95 flex items-center gap-1.5 text-xs">
-                <span>💳</span> Perpanjang Sekarang
+                <span>💳</span> Aktifkan Pro Lifetime
             </button>
             <button type="button" id="btn-close-grace-banner" class="p-1 hover:bg-white/20 rounded-md text-white/80 hover:text-white text-sm leading-none" title="Tutup pesan">
                 &times;
@@ -189,24 +234,26 @@ function showGracePeriodBanner(tenant, daysOverdue) {
     });
 }
 
-// Tampilkan Layar Kunci Total (Hari ke-4 ke atas atau Suspended)
+// Fase 3: Tampilkan Layar Kunci Total (Hari ke-4 ke atas atau Suspended) — langsung tampil QRIS & DANA
 function showHardLockOverlay(tenant, daysOverdue, isSuspended) {
-    // Hapus banner tenggang jika ada
+    // Hapus banner lain jika ada
     document.getElementById('saas-grace-period-banner')?.remove();
+    document.getElementById('saas-trial-info-banner')?.remove();
 
     if (document.getElementById('saas-hard-lock-overlay')) return;
 
     // Kunci scroll halaman
     document.body.style.overflow = 'hidden';
 
-    const planName = tenant.saas_plans?.name || 'Starter';
-    const price = tenant.saas_plans?.price_monthly ? parseInt(tenant.saas_plans.price_monthly, 10) : 10000;
+    const planName = PRO_LIFETIME_PLAN_NAME;
+    const price = PRO_LIFETIME_PRICE;
 
-    const waMsg = `Halo Admin WiFi Billing, akun saya terkunci karena masa tenggang telah lewat:\n\n` +
+    const waMsg = `Halo Admin WiFi Billing, masa trial akun saya telah habis dan saya ingin mengaktifkan *Paket Pro Lifetime*:\n\n` +
                   `• Nama Usaha: ${tenant.name}\n` +
-                  `• Paket Langganan: ${planName} (Rp ${price.toLocaleString('id-ID')}/bln)\n` +
-                  `• Status: Terkunci (Lewat ${daysOverdue} hari)\n\n` +
-                  `Berikut bukti transfer terlampir. Mohon akun saya diaktifkan kembali. Terima kasih!`;
+                  `• Paket Upgrade: ${planName}\n` +
+                  `• Biaya: Rp ${price.toLocaleString('id-ID')} (Sekali Bayar — Aktif Selamanya)\n` +
+                  `• Status Saat Ini: ${isSuspended ? 'Ditangguhkan' : `Terkunci (Lewat ${daysOverdue} hari)`}\n\n` +
+                  `Berikut bukti transfer terlampir. Mohon akun saya diaktifkan Pro Lifetime ya. Terima kasih!`;
     const waUrl = `https://wa.me/${OWNER_WA_PHONE}?text=${encodeURIComponent(waMsg)}`;
 
     const overlay = document.createElement('div');
@@ -221,9 +268,9 @@ function showHardLockOverlay(tenant, daysOverdue, isSuspended) {
                     🔒
                 </div>
                 <div>
-                    <h3 class="font-extrabold text-lg text-white leading-tight">Akses Sistem Terkunci</h3>
+                    <h3 class="font-extrabold text-lg text-white leading-tight">${isSuspended ? 'Akses Sistem Ditangguhkan' : 'Masa Uji Coba Berakhir'}</h3>
                     <p class="text-xs text-rose-100">
-                        ${isSuspended ? 'Akun Anda telah ditangguhkan oleh Administrator' : `Masa tenggang 3 hari berakhir (Hari ke-${daysOverdue} jatuh tempo)`}
+                        ${isSuspended ? 'Akun Anda ditangguhkan oleh Administrator' : 'Aktifkan Pro Lifetime (Bayar Sekali) untuk melanjutkan tanpa batas'}
                     </p>
                 </div>
             </div>
@@ -231,8 +278,8 @@ function showHardLockOverlay(tenant, daysOverdue, isSuspended) {
             <!-- Scrollable Content Body -->
             <div class="p-6 space-y-4 overflow-y-auto flex-1 text-xs text-slate-700">
                 <div class="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 leading-relaxed">
-                    Halo pengelola <strong>${escapeHtml(tenant.name)}</strong>, masa aktif paket langganan usaha Anda telah habis dan melewati batas toleransi masa tenggang (4 hari).
-                    Fitur pembuatan tagihan, pembukuan keuangan, dan cetak struk kasir dibekukan sementara hingga perpanjangan diverifikasi.
+                    Halo pengelola <strong>${escapeHtml(tenant.name)}</strong>, masa Free Trial 14 hari + toleransi telah berakhir.
+                    <strong>Seluruh data pelanggan & tagihan Anda tetap aman tersimpan.</strong> Lakukan pembayaran sekali saja untuk mengaktifkan <strong>Pro Lifetime Unlimited</strong> selamanya tanpa biaya bulanan lagi.
                 </div>
 
                 <!-- Detail Tagihan Box -->
@@ -242,12 +289,16 @@ function showHardLockOverlay(tenant, daysOverdue, isSuspended) {
                         <span class="font-bold text-slate-800">${escapeHtml(tenant.name)}</span>
                     </div>
                     <div class="flex justify-between">
-                        <span class="text-slate-500">Paket Langganan:</span>
-                        <span class="font-bold text-indigo-600">${escapeHtml(planName)}</span>
+                        <span class="text-slate-500">Paket Aktivasi:</span>
+                        <span class="font-bold text-indigo-600">👑 ${escapeHtml(planName)}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">Masa Berlaku:</span>
+                        <span class="font-bold text-emerald-700">♾️ Aktif Selamanya (Tanpa Bulanan)</span>
                     </div>
                     <div class="flex justify-between items-center pt-2 border-t border-slate-200">
-                        <span class="font-bold text-slate-700">Biaya Perpanjangan:</span>
-                        <span class="text-base font-extrabold text-emerald-600">Rp ${price.toLocaleString('id-ID')} / bulan</span>
+                        <span class="font-bold text-slate-700">Total Sekali Bayar:</span>
+                        <span class="text-base font-extrabold text-emerald-600">Rp ${price.toLocaleString('id-ID')}</span>
                     </div>
                 </div>
 
@@ -280,7 +331,7 @@ function showHardLockOverlay(tenant, daysOverdue, isSuspended) {
                 </a>
                 <div class="flex items-center justify-between pt-1">
                     <p class="text-[11px] text-slate-500">
-                        Akun akan langsung dibuka otomatis oleh admin setelah transfer.
+                        Akun Pro Lifetime akan langsung aktif permanen setelah transfer diverifikasi.
                     </p>
                     <button type="button" id="btn-logout-lock" class="text-xs font-bold text-rose-600 hover:text-rose-800 hover:underline">
                         Keluar Akun
@@ -316,20 +367,21 @@ function showHardLockOverlay(tenant, daysOverdue, isSuspended) {
     });
 }
 
-// Modal Pembayaran saat Klien Klik "Perpanjang Sekarang" di Banner
+// Modal Pembayaran QRIS & DANA saat Klien Klik "Upgrade / Aktifkan Pro Lifetime" di Banner
 function showPaymentModal(tenant) {
     if (document.getElementById('saas-payment-modal-dialog')) {
         document.getElementById('saas-payment-modal-dialog').classList.remove('hidden');
         return;
     }
 
-    const planName = tenant.saas_plans?.name || 'Starter';
-    const price = tenant.saas_plans?.price_monthly ? parseInt(tenant.saas_plans.price_monthly, 10) : 10000;
+    const planName = PRO_LIFETIME_PLAN_NAME;
+    const price = PRO_LIFETIME_PRICE;
 
-    const waMsg = `Halo Admin WiFi Billing, saya ingin melakukan perpanjangan paket langganan:\n\n` +
+    const waMsg = `Halo Admin WiFi Billing, saya ingin upgrade & mengaktifkan *Paket Pro Lifetime*:\n\n` +
                   `• Nama Usaha: ${tenant.name}\n` +
-                  `• Paket SaaS: ${planName} (Rp ${price.toLocaleString('id-ID')}/bln)\n\n` +
-                  `Berikut bukti transfer terlampir. Mohon masa aktif akun saya diperpanjang ya. Terima kasih!`;
+                  `• Paket Upgrade: ${planName}\n` +
+                  `• Biaya: Rp ${price.toLocaleString('id-ID')} (Sekali Bayar — Aktif Selamanya)\n\n` +
+                  `Berikut bukti transfer terlampir. Mohon akun saya diaktifkan Pro Lifetime Unlimited ya. Terima kasih!`;
     const waUrl = `https://wa.me/${OWNER_WA_PHONE}?text=${encodeURIComponent(waMsg)}`;
 
     const modal = document.createElement('div');
@@ -339,10 +391,10 @@ function showPaymentModal(tenant) {
     modal.innerHTML = `
         <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 overflow-hidden my-auto flex flex-col max-h-[90vh] animate-in fade-in zoom-in-95 duration-200">
             <!-- Modal Header -->
-            <div class="px-6 py-4 bg-emerald-600 text-white flex items-center justify-between flex-shrink-0">
+            <div class="px-6 py-4 bg-gradient-to-r from-indigo-600 to-emerald-600 text-white flex items-center justify-between flex-shrink-0">
                 <div>
-                    <h3 class="font-extrabold text-base text-white">Pembayaran Perpanjangan</h3>
-                    <p class="text-xs text-emerald-100">${escapeHtml(planName)} - Rp ${price.toLocaleString('id-ID')}/bulan</p>
+                    <h3 class="font-extrabold text-base text-white">Aktivasi Pro Lifetime 👑</h3>
+                    <p class="text-xs text-emerald-100">Rp ${price.toLocaleString('id-ID')} — Sekali Bayar, Aktif Selamanya</p>
                 </div>
                 <button type="button" id="btn-close-pay-dialog" class="text-white/80 hover:text-white text-2xl font-bold leading-none">&times;</button>
             </div>
@@ -356,11 +408,15 @@ function showPaymentModal(tenant) {
                         <span class="font-bold text-slate-800">${escapeHtml(tenant.name)}</span>
                     </div>
                     <div class="flex justify-between">
-                        <span class="text-slate-500">Paket Langganan:</span>
+                        <span class="text-slate-500">Paket:</span>
                         <span class="font-bold text-indigo-600">${escapeHtml(planName)}</span>
                     </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">Masa Berlaku:</span>
+                        <span class="font-bold text-emerald-700">♾️ Seumur Hidup (Tanpa Bulanan)</span>
+                    </div>
                     <div class="flex justify-between items-center pt-2 border-t border-slate-200">
-                        <span class="font-bold text-slate-700">Total Pembayaran:</span>
+                        <span class="font-bold text-slate-700">Total Sekali Bayar:</span>
                         <span class="text-base font-extrabold text-emerald-600">Rp ${price.toLocaleString('id-ID')}</span>
                     </div>
                 </div>
@@ -393,7 +449,7 @@ function showPaymentModal(tenant) {
                     <span>📲</span> Konfirmasi Pembayaran via WhatsApp
                 </a>
                 <p class="text-[11px] text-center text-slate-500">
-                    Kirimkan bukti transfer di atas, akun Anda akan langsung diperpanjang oleh admin.
+                    Kirimkan bukti transfer ke WhatsApp di atas, akun Pro Lifetime Unlimited Anda langsung aktif selamanya.
                 </p>
             </div>
         </div>

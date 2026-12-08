@@ -1469,12 +1469,25 @@ async function handleRenewTenantSubmit(e) {
         if (saveBtn) saveBtn.disabled = true;
         if (saveLabel) saveLabel.textContent = 'Memproses Perpanjangan...';
 
-        // 1. Update status tenant menjadi active dan tanggal baru
+        // Jika Super Admin mengaktifkan Lifetime, otomatis upgrade tenant dari Free Trial ke Pro Lifetime (Unlimited)
+        let targetPlanId = tenant.plan_id || null;
+        let targetPlanName = tenant.plan_name || 'Aktif';
+        let targetCustomMax = tenant.custom_max_customers;
+        if (isLifetime) {
+            const proPlan = availablePlans.find(p => p.slug === 'pro');
+            if (proPlan) {
+                targetPlanId = proPlan.id;
+                targetPlanName = proPlan.name || 'Pro Lifetime';
+                targetCustomMax = null; // Ikuti standar paket Pro Lifetime (Unlimited)
+            }
+        }
+
+        // 1. Update status tenant menjadi active, paket & tanggal baru
         const { error: rpcErr } = await supabase.rpc('update_tenant_by_superadmin', {
             p_tenant_id: tenantId,
             p_name: tenant.name,
-            p_plan_id: tenant.plan_id || null,
-            p_custom_max_customers: tenant.custom_max_customers,
+            p_plan_id: targetPlanId,
+            p_custom_max_customers: targetCustomMax,
             p_subscription_status: 'active',
             p_subscription_expires_at: expiresAt
         });
@@ -1484,6 +1497,8 @@ async function handleRenewTenantSubmit(e) {
             const { error: tableErr } = await supabase
                 .from('tenants')
                 .update({
+                    plan_id: targetPlanId,
+                    custom_max_customers: targetCustomMax,
                     subscription_status: 'active',
                     subscription_expires_at: expiresAt,
                     updated_at: new Date().toISOString()
@@ -1506,19 +1521,19 @@ async function handleRenewTenantSubmit(e) {
         if (sendWa && phoneInput) {
             try {
                 if (saveLabel) saveLabel.textContent = 'Mengirim Notifikasi WhatsApp via Fonnte...';
-                const newExpiryDisplay = expiresAt ? formatDate(expiresAt) : 'Seumur Hidup (Lifetime)';
+                const newExpiryDisplay = expiresAt ? formatDate(expiresAt) : 'Seumur Hidup (Lifetime • Unlimited)';
                 const loginUrl = getTenantLoginUrl(tenant.slug);
 
                 const confirmMsg = 
-`*KONFIRMASI PERPANJANGAN AKUN WIFI BILLING*
+`*KONFIRMASI AKTIVASI AKUN WIFI BILLING*
 Halo *${escapeHtml(tenant.name)}* / *${escapeHtml(tenant.owner_name || 'Admin')}*,
-Pembayaran perpanjangan langganan Anda telah berhasil diverifikasi oleh Admin.
+Pembayaran Anda telah berhasil diverifikasi oleh Admin.
 
 📋 *Detail Pembaruan:*
 - Nama Usaha: ${tenant.name}
-- Paket SaaS: ${tenant.plan_name || 'Aktif'}
+- Paket SaaS: ${targetPlanName}
 - Status: AKTIF
-- Masa Berlaku Baru: *${newExpiryDisplay}*
+- Masa Berlaku: *${newExpiryDisplay}*
 
 🔗 *Login URL Aplikasi:*
 ${loginUrl}

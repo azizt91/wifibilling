@@ -19,6 +19,11 @@ class TenantSubscriptionModel {
 
   bool get isSuspended => subscriptionStatus.toLowerCase() == 'suspended';
 
+  /// Aktif selamanya (Pro Lifetime): status active & tanpa tanggal kedaluwarsa
+  bool get isLifetime =>
+      subscriptionExpiresAt == null &&
+      subscriptionStatus.toLowerCase() == 'active';
+
   int get daysOverdue {
     if (subscriptionExpiresAt == null) return -999;
     final now = DateTime.now();
@@ -33,9 +38,7 @@ class TenantSubscriptionModel {
 
   /// Kunci total jika disuspend admin ATAU telah melewati hari ke-4 jatuh tempo (daysOverdue >= 4)
   bool get isHardLocked {
-    if (subscriptionExpiresAt == null && subscriptionStatus.toLowerCase() == 'active') {
-      return false;
-    }
+    if (isLifetime) return false;
     if (isSuspended) return true;
     if (subscriptionExpiresAt != null && daysOverdue >= 4) return true;
     return false;
@@ -43,9 +46,23 @@ class TenantSubscriptionModel {
 
   /// Masa tenggang (Grace Period): Hari H (0) s/d Hari ke-3
   bool get isGracePeriod {
-    if (isHardLocked) return false;
+    if (isHardLocked || isLifetime) return false;
     if (subscriptionExpiresAt == null) return false;
     return daysOverdue >= 0 && daysOverdue <= 3;
+  }
+
+  /// Masa Free Trial aktif (belum expired, bisa upgrade Pro Lifetime kapan saja)
+  bool get isActiveTrial {
+    if (isHardLocked || isGracePeriod || isLifetime) return false;
+    if (subscriptionExpiresAt == null) return false;
+    return daysOverdue < 0;
+  }
+
+  /// Sisa hari masa trial sebelum berakhir
+  int get daysRemainingTrial {
+    if (!isActiveTrial) return 0;
+    final sisa = -daysOverdue;
+    return sisa > 0 ? sisa : 0;
   }
 
   /// Sisa hari masa tenggang sebelum terkunci total pada hari ke-4
@@ -57,14 +74,14 @@ class TenantSubscriptionModel {
 
   factory TenantSubscriptionModel.fromJson(Map<String, dynamic> json) {
     final plans = json['saas_plans'] as Map<String, dynamic>?;
-    final planName = plans?['name'] as String? ?? 'Starter';
+    final planName = plans?['name'] as String? ?? 'Pro Lifetime';
     final rawPrice = plans?['price_monthly'];
-    int priceMonthly = 10000;
+    int priceMonthly = 250000;
     if (rawPrice != null) {
       if (rawPrice is num) {
         priceMonthly = rawPrice.toInt();
       } else {
-        priceMonthly = double.tryParse(rawPrice.toString())?.toInt() ?? 10000;
+        priceMonthly = double.tryParse(rawPrice.toString())?.toInt() ?? 250000;
       }
     }
 

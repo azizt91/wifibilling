@@ -38,13 +38,14 @@ class AdminScaffold extends ConsumerWidget {
     }
 
     final currentIndex = _getCurrentIndex();
-    final isGracePeriod = subscription != null && subscription.isGracePeriod;
+    final showSubscriptionBanner = subscription != null &&
+        (subscription.isGracePeriod || subscription.isActiveTrial);
 
     return Scaffold(
       body: Column(
         children: [
-          // Banner Peringatan Masa Tenggang (Hari H s/d Hari ke-3)
-          if (isGracePeriod)
+          // Banner Info Free Trial (Hari 1-14) atau Masa Tenggang (Hari 0-3)
+          if (showSubscriptionBanner)
             SubscriptionGraceBanner(subscription: subscription),
           Expanded(child: child),
         ],

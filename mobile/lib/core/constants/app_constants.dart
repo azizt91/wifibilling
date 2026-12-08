@@ -6,7 +6,7 @@ class AppConstants {
 
   // App Information
   static const String appName = 'WiFi Billing System';
-  static const String appVersion = '2.0.0';
+  static const String appVersion = '2.2.0';
 
   // API Endpoints
   static const String genieacsProxyFunction = 'genieacs-proxy';
@@ -63,4 +63,6 @@ class AppConstants {
   static const String ownerDanaNumber = '089609497390';
   static const String ownerDanaName = 'Taufiq Aziz';
   static const String ownerWhatsApp = '6281914170701';
+  static const int proLifetimePrice = 250000;
+  static const String proLifetimePlanName = 'Pro Lifetime (Unlimited)';
 }

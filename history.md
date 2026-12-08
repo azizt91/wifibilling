@@ -1545,3 +1545,26 @@ Telah diselesaikan pembaruan menyeluruh pada aplikasi mobile Flutter (`c:\larago
   4. **Build Rilis APK v2.1.1+3**:
      - Versi dinaikkan ke `2.1.1+3` di [pubspec.yaml](file:///c:/laragon/www/project-billing/mobile/pubspec.yaml) dan [app_analytics_service.dart](file:///c:/laragon/www/project-billing/mobile/lib/core/services/app_analytics_service.dart).
      - Kompilasi `flutter build apk --release` sukses 100% (`~77.5 MB`), disalin ke [wifibilling.apk](file:///c:/laragon/www/project-billing/wifibilling.apk), dan di-push ke GitHub untuk deployment otomatis ke Netlify.
+
+---
+
+## 👑 Transformasi Model Harga: Free Trial 14 Hari + Pro Lifetime Sekali Bayar Rp 250.000 (8 Desember 2026)
+- **Kebutuhan Bisnis**:
+  - Mengubah skema langganan bulanan (4 paket) menjadi model sekali beli (**Pro Lifetime — Rp 250.000, Unlimited Pelanggan, Aktif Selamanya**).
+  - Calon mitra tetap dapat mencoba gratis terlebih dahulu (**Free Trial 14 Hari, Maks 20 Pelanggan**) sebelum memutuskan membayar.
+  - Menyediakan akses pembayaran **QRIS & Transfer DANA** yang selalu mudah dijangkau oleh mitra baik selama masa trial berlangsung, saat masa tenggang (Hari 0–3), maupun saat trial berakhir/terkunci (Hari ke-4+).
+- **Implementasi yang Diterapkan**:
+  1. **Landing Page ([index.html](file:///c:/laragon/www/project-billing/index.html))**:
+     - Menyederhanakan section harga menjadi **2 kartu fokus sejajar**: **Free Trial (Rp 0 / 14 Hari, Maks 20 Pelanggan)** dan **Paket Pro Lifetime (Rp 250.000 Sekali Bayar, Unlimited Pelanggan, Aktif Selamanya)**.
+     - Memperbarui modal pembayaran QRIS/DANA dan pesan WhatsApp otomatis pendaftaran & konfirmasi pembayaran agar menggunakan istilah *Sekali Bayar (Aktif Selamanya)*.
+  2. **Alur QRIS 3 Fase di Web Admin ([auth.js](file:///c:/laragon/www/project-billing/auth.js) & [mobile/www/auth.js](file:///c:/laragon/www/project-billing/mobile/www/auth.js))**:
+     - **Fase 1 (Trial Aktif Hari 1–14)**: Menampilkan banner info tipis berwarna ungu di bagian atas dasbor (`Mode Free Trial — Sisa X hari`) lengkap dengan tombol **`👑 Upgrade Pro Lifetime`** yang langsung membuka modal QRIS & DANA kapan saja.
+     - **Fase 2 (Masa Tenggang Hari 0–3)**: Menampilkan banner peringatan dengan tombol **`💳 Aktifkan Pro Lifetime`** → modal QRIS & DANA Rp 250.000 sekali bayar.
+     - **Fase 3 (Terkunci / Hari ke-4+)**: Menampilkan layar penuh **Masa Uji Coba Berakhir** berisi langsung gambar QRIS Owner, nomor DANA + tombol Salin, nominal Rp 250.000 sekali bayar, dan tombol Konfirmasi WA.
+  3. **Aktivasi 1-Klik Super Admin ([superadmin.js](file:///c:/laragon/www/project-billing/superadmin.js) & [superadmin.html](file:///c:/laragon/www/project-billing/superadmin.html))**:
+     - Memperbarui `handleRenewTenantSubmit()` agar ketika Super Admin memilih **`♾️ Lifetime`** di modal Perpanjang/Aktivasi, akun mitra otomatis di-upgrade ke paket **`Pro Lifetime` (Unlimited)** dan status `active` (`subscription_expires_at = NULL`).
+  4. **Aplikasi Mobile Flutter Native & Build APK v2.2.0+4**:
+     - Memperbarui [app_constants.dart](file:///c:/laragon/www/project-billing/mobile/lib/core/constants/app_constants.dart), [tenant_subscription_model.dart](file:///c:/laragon/www/project-billing/mobile/lib/data/models/tenant_subscription_model.dart), [admin_scaffold.dart](file:///c:/laragon/www/project-billing/mobile/lib/core/widgets/admin_scaffold.dart), [subscription_grace_banner.dart](file:///c:/laragon/www/project-billing/mobile/lib/core/widgets/subscription_grace_banner.dart), dan [subscription_lock_overlay.dart](file:///c:/laragon/www/project-billing/mobile/lib/core/widgets/subscription_lock_overlay.dart) untuk mendukung penuh banner Trial + Modal QRIS + Lock Overlay Pro Lifetime Rp 250.000.
+     - Build rilis `v2.2.0+4` (`flutter build apk --release`, ~77.5 MB) sukses 100% dan disalin ke [wifibilling.apk](file:///c:/laragon/www/project-billing/wifibilling.apk).
+  5. **Database SQL ([supabase/migrations/2026120801_update_pro_lifetime_plan.sql](file:///c:/laragon/www/project-billing/supabase/migrations/2026120801_update_pro_lifetime_plan.sql) & [Database.sql](file:///c:/laragon/www/project-billing/Database.sql))**:
+     - Memperbarui paket `pro` menjadi `Pro Lifetime` (`price_monthly = 250000`, `max_customers = NULL` / Unlimited) dan menjaga `free-trial` (`max_customers = 20`, `trial_days = 14`).

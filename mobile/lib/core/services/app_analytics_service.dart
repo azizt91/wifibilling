@@ -39,7 +39,7 @@ class AppAnalyticsService {
         'p_device_id': deviceId,
         'p_device_model': deviceModel,
         'p_os_version': osVersion,
-        'p_app_version': 'v2.1.1',
+        'p_app_version': 'v2.2.0',
         'p_tenant_slug': tenantSlug,
       });
 

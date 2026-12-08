@@ -1522,9 +1522,9 @@ CREATE POLICY "tenant_assets_admin_delete" ON storage.objects FOR DELETE TO auth
 
 -- 11.1. Seed SaaS Plans
 INSERT INTO public.saas_plans (name, slug, price_monthly, max_customers, features, is_active) VALUES
-    ('Free Trial', 'free-trial', 0, 25, '{"whatsapp_gateway": true, "genieacs": false, "custom_receipt": false, "trial_days": 14}'::jsonb, TRUE),
+    ('Free Trial', 'free-trial', 0, 20, '{"whatsapp_gateway": true, "genieacs": false, "custom_receipt": false, "trial_days": 14, "billing_cycle": "trial"}'::jsonb, TRUE),
     ('Starter', 'starter', 10000, 100, '{"whatsapp_gateway": true, "genieacs": false, "custom_receipt": true}'::jsonb, TRUE),
-    ('Pro', 'pro', 25000, 500, '{"whatsapp_gateway": true, "genieacs": true, "custom_receipt": true}'::jsonb, TRUE),
+    ('Pro Lifetime', 'pro', 250000, NULL, '{"whatsapp_gateway": true, "genieacs": true, "custom_receipt": true, "billing_cycle": "lifetime", "unlimited_customers": true, "priority_support": true}'::jsonb, TRUE),
     ('Unlimited', 'unlimited', 50000, NULL, '{"whatsapp_gateway": true, "genieacs": true, "custom_receipt": true, "priority_support": true}'::jsonb, TRUE)
 ON CONFLICT (slug) DO NOTHING;
 

@@ -35,22 +35,30 @@ class _SubscriptionGraceBannerState extends State<SubscriptionGraceBanner> {
     if (_isDismissed) return const SizedBox.shrink();
 
     final sub = widget.subscription;
+    final bool isTrialMode = sub.isActiveTrial && !sub.isGracePeriod;
     final String message;
-    if (sub.daysOverdue == 0) {
-      message = 'Masa aktif langganan Anda BERAKHIR HARI INI. Harap perpanjang dalam 3 hari sebelum sistem terkunci otomatis.';
+    if (isTrialMode) {
+      message =
+          'Free Trial (Sisa ${sub.daysRemainingTrial} hari, maks 20 pelanggan). Upgrade Pro Lifetime Rp 250rb sekali bayar, Unlimited selamanya!';
+    } else if (sub.daysOverdue == 0) {
+      message =
+          'Masa Free Trial Anda BERAKHIR HARI INI. Aktifkan Pro Lifetime (Rp 250rb sekali bayar) dalam 3 hari sebelum sistem terkunci.';
     } else {
-      message = 'Masa aktif langganan habis (lewat ${sub.daysOverdue} hari). Sisa ${sub.daysRemainingGrace} hari lagi sebelum sistem terkunci total pada hari ke-4.';
+      message =
+          'Masa Free Trial habis (lewat ${sub.daysOverdue} hari). Sisa toleransi ${sub.daysRemainingGrace} hari sebelum sistem terkunci otomatis.';
     }
 
     return Container(
       width: double.infinity,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color(0xFFD97706), Color(0xFFE11D48), Color(0xFFDC2626)],
+          colors: isTrialMode
+              ? const [Color(0xFF4F46E5), Color(0xFF7C3AED)]
+              : const [Color(0xFFD97706), Color(0xFFE11D48), Color(0xFFDC2626)],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
         ),
-        boxShadow: [
+        boxShadow: const [
           BoxShadow(
             color: Color(0x33000000),
             blurRadius: 6,
@@ -64,9 +72,9 @@ class _SubscriptionGraceBannerState extends State<SubscriptionGraceBanner> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            const Icon(
-              Icons.warning_amber_rounded,
-              color: Colors.white,
+            Icon(
+              isTrialMode ? Icons.workspace_premium_rounded : Icons.warning_amber_rounded,
+              color: isTrialMode ? const Color(0xFFFBBF24) : Colors.white,
               size: 20,
             ),
             const SizedBox(width: 8),
@@ -85,8 +93,8 @@ class _SubscriptionGraceBannerState extends State<SubscriptionGraceBanner> {
             ElevatedButton(
               onPressed: () => _showPaymentModal(context),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: const Color(0xFFBE123C),
+                backgroundColor: isTrialMode ? const Color(0xFFFBBF24) : Colors.white,
+                foregroundColor: isTrialMode ? const Color(0xFF0F172A) : const Color(0xFFBE123C),
                 elevation: 1,
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 minimumSize: Size.zero,
@@ -95,9 +103,9 @@ class _SubscriptionGraceBannerState extends State<SubscriptionGraceBanner> {
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
-              child: const Text(
-                'Perpanjang',
-                style: TextStyle(
+              child: Text(
+                isTrialMode ? 'Upgrade Pro' : 'Aktifkan Pro',
+                style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
                 ),
@@ -146,11 +154,12 @@ class _SubscriptionPaymentModal extends StatelessWidget {
   }
 
   void _launchWhatsAppConfirmation(BuildContext context) {
-    final priceStr = _formatCurrency(subscription.priceMonthly);
-    final waMsg = 'Halo Admin WiFi Billing, saya ingin melakukan perpanjangan paket langganan:\n\n'
+    final priceStr = _formatCurrency(AppConstants.proLifetimePrice);
+    final waMsg = 'Halo Admin WiFi Billing, saya ingin upgrade & mengaktifkan *Paket Pro Lifetime*:\n\n'
         '• Nama Usaha: ${subscription.name}\n'
-        '• Paket SaaS: ${subscription.planName} ($priceStr/bln)\n\n'
-        'Berikut bukti transfer terlampir. Mohon masa aktif akun saya diperpanjang ya. Terima kasih!';
+        '• Paket Upgrade: ${AppConstants.proLifetimePlanName}\n'
+        '• Biaya: $priceStr (Sekali Bayar — Aktif Selamanya)\n\n'
+        'Berikut bukti transfer terlampir. Mohon akun saya diaktifkan Pro Lifetime Unlimited ya. Terima kasih!';
 
     WhatsAppLauncher.launchWhatsApp(
       phone: AppConstants.ownerWhatsApp,
@@ -168,7 +177,7 @@ class _SubscriptionPaymentModal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final priceStr = _formatCurrency(subscription.priceMonthly);
+    final priceStr = _formatCurrency(AppConstants.proLifetimePrice);
 
     return Container(
       decoration: const BoxDecoration(
@@ -222,7 +231,7 @@ class _SubscriptionPaymentModal extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Pembayaran Perpanjangan',
+                            'Aktivasi Pro Lifetime',
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w800,
@@ -230,7 +239,7 @@ class _SubscriptionPaymentModal extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            '${subscription.planName} • $priceStr / bulan',
+                            '$priceStr • Sekali Bayar, Aktif Selamanya',
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -268,16 +277,24 @@ class _SubscriptionPaymentModal extends StatelessWidget {
                       const SizedBox(height: 6),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('Paket:', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-                          Text(subscription.planName, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF4F46E5))),
+                        children: const [
+                          Text('Paket:', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                          Text(AppConstants.proLifetimePlanName, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF4F46E5))),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: const [
+                          Text('Masa Berlaku:', style: TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                          Text('Aktif Selamanya (Tanpa Bulanan)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF059669))),
                         ],
                       ),
                       const Divider(height: 14, color: Color(0xFFE2E8F0)),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text('Total Per Bulan:', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
+                          const Text('Total Sekali Bayar:', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFF334155))),
                           Text(priceStr, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF059669))),
                         ],
                       ),

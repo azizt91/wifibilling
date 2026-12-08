@@ -39,12 +39,13 @@ class SubscriptionLockOverlay extends ConsumerWidget {
   }
 
   void _launchWhatsAppConfirmation(BuildContext context) {
-    final priceStr = _formatCurrency(subscription.priceMonthly);
-    final waMsg = 'Halo Admin WiFi Billing, akun saya terkunci karena masa tenggang telah lewat:\n\n'
+    final priceStr = _formatCurrency(AppConstants.proLifetimePrice);
+    final waMsg = 'Halo Admin WiFi Billing, masa trial akun saya telah habis dan saya ingin mengaktifkan *Paket Pro Lifetime*:\n\n'
         '• Nama Usaha: ${subscription.name}\n'
-        '• Paket Langganan: ${subscription.planName} ($priceStr/bln)\n'
-        '• Status: Terkunci (Lewat ${subscription.daysOverdue} hari)\n\n'
-        'Berikut bukti transfer terlampir. Mohon akun saya diaktifkan kembali. Terima kasih!';
+        '• Paket Upgrade: ${AppConstants.proLifetimePlanName}\n'
+        '• Biaya: $priceStr (Sekali Bayar — Aktif Selamanya)\n'
+        '• Status Saat Ini: ${subscription.isSuspended ? 'Ditangguhkan' : 'Terkunci (Lewat ${subscription.daysOverdue} hari)'}\n\n'
+        'Berikut bukti transfer terlampir. Mohon akun saya diaktifkan Pro Lifetime Unlimited ya. Terima kasih!';
 
     WhatsAppLauncher.launchWhatsApp(
       phone: AppConstants.ownerWhatsApp,
@@ -62,7 +63,7 @@ class SubscriptionLockOverlay extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final priceStr = _formatCurrency(subscription.priceMonthly);
+    final priceStr = _formatCurrency(AppConstants.proLifetimePrice);
     final isSuspended = subscription.isSuspended;
 
     return PopScope(
@@ -125,9 +126,11 @@ class SubscriptionLockOverlay extends ConsumerWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'Akses Sistem Terkunci',
-                                  style: TextStyle(
+                                Text(
+                                  isSuspended
+                                      ? 'Akses Sistem Ditangguhkan'
+                                      : 'Masa Uji Coba Berakhir',
+                                  style: const TextStyle(
                                     fontSize: 18,
                                     fontWeight: FontWeight.w800,
                                     color: Colors.white,
@@ -138,7 +141,7 @@ class SubscriptionLockOverlay extends ConsumerWidget {
                                 Text(
                                   isSuspended
                                       ? 'Akun ditangguhkan oleh Administrator'
-                                      : 'Masa tenggang 3 hari berakhir (Hari ke-${subscription.daysOverdue} jatuh tempo)',
+                                      : 'Aktifkan Pro Lifetime (Bayar Sekali) untuk lanjut tanpa batas',
                                   style: const TextStyle(
                                     fontSize: 12,
                                     color: Color(0xFFFFE4E6),
@@ -167,7 +170,7 @@ class SubscriptionLockOverlay extends ConsumerWidget {
                               border: Border.all(color: const Color(0xFFFECDD3)),
                             ),
                             child: Text(
-                              'Halo pengelola ${subscription.name}, masa aktif paket langganan usaha Anda telah habis dan melewati batas toleransi masa tenggang (4 hari). Fitur pembuatan tagihan, pembukuan keuangan, dan cetak struk kasir dibekukan sementara hingga perpanjangan diverifikasi.',
+                              'Halo pengelola ${subscription.name}, masa Free Trial 14 hari + toleransi telah berakhir. Seluruh data pelanggan & tagihan Anda tetap aman tersimpan. Lakukan pembayaran sekali saja untuk mengaktifkan Pro Lifetime Unlimited selamanya tanpa biaya bulanan lagi.',
                               style: const TextStyle(
                                 fontSize: 12.5,
                                 color: Color(0xFF881337),
@@ -189,13 +192,15 @@ class SubscriptionLockOverlay extends ConsumerWidget {
                               children: [
                                 _buildDetailRow('Nama Usaha', subscription.name),
                                 const SizedBox(height: 8),
-                                _buildDetailRow('Paket Langganan', subscription.planName, valueColor: const Color(0xFF4F46E5)),
+                                _buildDetailRow('Paket Aktivasi', AppConstants.proLifetimePlanName, valueColor: const Color(0xFF4F46E5)),
+                                const SizedBox(height: 8),
+                                _buildDetailRow('Masa Berlaku', 'Aktif Selamanya', valueColor: const Color(0xFF059669)),
                                 const Divider(height: 18, color: Color(0xFFE2E8F0)),
                                 Row(
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
                                     const Text(
-                                      'Biaya Perpanjangan:',
+                                      'Total Sekali Bayar:',
                                       style: TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w600,
@@ -203,9 +208,9 @@ class SubscriptionLockOverlay extends ConsumerWidget {
                                       ),
                                     ),
                                     Text(
-                                      '$priceStr / bln',
+                                      priceStr,
                                       style: const TextStyle(
-                                        fontSize: 14,
+                                        fontSize: 15,
                                         fontWeight: FontWeight.w800,
                                         color: Color(0xFF059669),
                                       ),
@@ -377,7 +382,7 @@ class SubscriptionLockOverlay extends ConsumerWidget {
                               );
                             },
                             icon: const Icon(Icons.refresh_rounded, size: 16),
-                            label: const Text('Cek Status Perpanjangan'),
+                            label: const Text('Cek Status Aktivasi Pro'),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: const Color(0xFF334155),
                               side: const BorderSide(color: Color(0xFFCBD5E1)),
