@@ -1542,3 +1542,6 @@ Telah diselesaikan pembaruan menyeluruh pada aplikasi mobile Flutter (`c:\larago
   2. **Aplikasi Mobile Flutter Native ([mobile/lib/core/services/thermal_printer_service.dart](file:///c:/laragon/www/project-billing/mobile/lib/core/services/thermal_printer_service.dart))**:
      - Menambahkan `_sanitizeAscii()`, `_formatRupiah()`, dan `_wrapText()` (balanced word-wrap) yang identik pada `printTestReceipt()` dan `printInvoiceReceipt()`.
   3. **Cache Busting**: Memperbarui versi script `receipt-printer.js?v=2.1.0` pada `tagihan.html`, `tagihan.js`, `pelanggan_riwayat_lunas.html`, `pelanggan_riwayat_lunas.js`, serta `sw.js` (`wifibilling-pwa-v3.0.9`).
+  4. **Build Rilis APK v2.1.1+3**:
+     - Versi dinaikkan ke `2.1.1+3` di [pubspec.yaml](file:///c:/laragon/www/project-billing/mobile/pubspec.yaml) dan [app_analytics_service.dart](file:///c:/laragon/www/project-billing/mobile/lib/core/services/app_analytics_service.dart).
+     - Kompilasi `flutter build apk --release` sukses 100% (`~77.5 MB`), disalin ke [wifibilling.apk](file:///c:/laragon/www/project-billing/wifibilling.apk), dan di-push ke GitHub untuk deployment otomatis ke Netlify.
