@@ -539,6 +539,38 @@ function renderDesktopRow(t) {
     const quotaInfo = formatQuotaDisplay(t);
     const planBadge = formatPlanBadge(t);
     const expiryDisplay = formatExpiryDisplay(t);
+    const isLifetimeActive = (t.subscription_status || '').toLowerCase() === 'active' && !t.subscription_expires_at;
+
+    const primaryActionsHtml = isLifetimeActive
+        ? `
+            <span class="px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 rounded-lg inline-flex items-center gap-1">
+                <span>✓</span>
+                <span>Aktif Selamanya</span>
+            </span>
+        `
+        : `
+            <!-- Tombol Aktifkan Pro Lifetime -->
+            <button 
+                type="button" 
+                class="btn-renew-tenant px-2.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 shadow-sm rounded-lg transition inline-flex items-center gap-1"
+                data-tenant-id="${t.id}"
+                title="Aktifkan Paket Pro Lifetime (Unlimited)"
+            >
+                <span>👑</span>
+                <span>Aktifkan Pro</span>
+            </button>
+
+            <!-- Tombol Follow-up WA -->
+            <button 
+                type="button" 
+                class="btn-remind-wa px-2.5 py-1.5 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-lg transition inline-flex items-center gap-1"
+                data-tenant-id="${t.id}"
+                title="Kirim Pengingat Trial & Follow-up Upgrade Pro via WhatsApp"
+            >
+                <span>📲</span>
+                <span>Follow-up WA</span>
+            </button>
+        `;
 
     return `
         <tr class="hover:bg-slate-50/80 transition duration-150">
@@ -580,27 +612,7 @@ function renderDesktopRow(t) {
             <!-- Aksi -->
             <td class="px-5 py-4 text-right">
                 <div class="inline-flex items-center gap-1.5 flex-wrap justify-end">
-                    <!-- Tombol Perpanjang -->
-                    <button 
-                        type="button" 
-                        class="btn-renew-tenant px-2.5 py-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition inline-flex items-center gap-1"
-                        data-tenant-id="${t.id}"
-                        title="Perpanjang Langganan & Masa Aktif"
-                    >
-                        <span>➕</span>
-                        <span>Perpanjang</span>
-                    </button>
-
-                    <!-- Tombol Ingatkan WA -->
-                    <button 
-                        type="button" 
-                        class="btn-remind-wa px-2.5 py-1.5 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-lg transition inline-flex items-center gap-1"
-                        data-tenant-id="${t.id}"
-                        title="Kirim Pengingat Jatuh Tempo WhatsApp"
-                    >
-                        <span>📲</span>
-                        <span>Ingatkan WA</span>
-                    </button>
+                    ${primaryActionsHtml}
 
                     <!-- Tombol Edit -->
                     <button 
@@ -651,6 +663,33 @@ function renderMobileCard(t) {
     const quotaInfo = formatQuotaDisplay(t);
     const planBadge = formatPlanBadge(t);
     const expiryDisplay = formatExpiryDisplay(t);
+    const isLifetimeActive = (t.subscription_status || '').toLowerCase() === 'active' && !t.subscription_expires_at;
+
+    const mobilePrimaryActionsHtml = isLifetimeActive
+        ? `
+            <span class="px-2.5 py-1.5 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 rounded-lg inline-flex items-center gap-1">
+                <span>✓</span>
+                <span>Aktif Selamanya</span>
+            </span>
+        `
+        : `
+            <button 
+                type="button" 
+                class="btn-renew-tenant px-2.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 shadow-sm rounded-lg transition inline-flex items-center gap-1 active:scale-95"
+                data-tenant-id="${t.id}"
+            >
+                <span>👑</span>
+                <span>Aktifkan Pro</span>
+            </button>
+            <button 
+                type="button" 
+                class="btn-remind-wa px-2.5 py-1.5 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-lg transition inline-flex items-center gap-1 active:scale-95"
+                data-tenant-id="${t.id}"
+            >
+                <span>📲</span>
+                <span>Follow-up WA</span>
+            </button>
+        `;
 
     return `
         <div class="p-3.5 sm:p-4 space-y-3 hover:bg-slate-50/50 transition border-b border-slate-100 last:border-b-0">
@@ -688,22 +727,7 @@ function renderMobileCard(t) {
             <!-- Actions Bar -->
             <div class="flex items-center justify-between pt-2.5 border-t border-slate-100 gap-1.5 flex-wrap">
                 <div class="flex items-center gap-1.5 flex-wrap">
-                    <button 
-                        type="button" 
-                        class="btn-renew-tenant px-2.5 py-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition inline-flex items-center gap-1 active:scale-95"
-                        data-tenant-id="${t.id}"
-                    >
-                        <span>➕</span>
-                        <span>Perpanjang</span>
-                    </button>
-                    <button 
-                        type="button" 
-                        class="btn-remind-wa px-2.5 py-1.5 text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 rounded-lg transition inline-flex items-center gap-1 active:scale-95"
-                        data-tenant-id="${t.id}"
-                    >
-                        <span>📲</span>
-                        <span>Ingatkan WA</span>
-                    </button>
+                    ${mobilePrimaryActionsHtml}
                 </div>
 
                 <div class="flex items-center gap-0.5 ml-auto">
@@ -1393,8 +1417,8 @@ function openRenewModal(tenantId) {
     if ($('renew-current-expiry')) $('renew-current-expiry').textContent = formatDate(tenant.subscription_expires_at);
     if ($('renew-phone')) $('renew-phone').value = tenant.company_phone || '';
 
-    // Default +1 bulan dari masa aktif saat ini (atau hari ini jika sudah expired/kosong)
-    applyRenewalDuration('1', tenant.subscription_expires_at);
+    // Default langsung pilih Pro Lifetime (Sekali Bayar — Aktif Selamanya)
+    applyRenewalDuration('lifetime', tenant.subscription_expires_at);
 
     $('modal-renew-tenant')?.classList.remove('hidden');
 }
@@ -1574,21 +1598,26 @@ function openRemindModal(tenantId) {
     const expInfo = getExpiryInfo(tenant.subscription_expires_at);
     const dateFormatted = formatDate(tenant.subscription_expires_at);
 
-    // Template pesan sopan pengingat jatuh tempo
+    // Template pesan sopan pengingat berakhirnya trial & penawaran Pro Lifetime
     const templateMsg = 
-`*PENGINGAT JATUH TEMPO WIFI BILLING*
+`*PENGINGAT MASA FREE TRIAL WIFI BILLING*
 Halo *${tenant.name}* / *${tenant.owner_name || 'Admin'}*,
 
-Masa aktif akun WiFi Billing Anda akan segera berakhir pada:
+Masa uji coba gratis (Free Trial) akun WiFi Billing Anda akan berakhir pada:
 📅 *${dateFormatted}* (${expInfo.subLabel})
 
-Agar pencatatan tagihan warga, pembukuan keuangan, dan cetak struk thermal kasir tetap berjalan tanpa terputus, mohon lakukan perpanjangan langganan.
+Agar seluruh data pelanggan, pencatatan tagihan, dan cetak struk thermal Bluetooth tetap aktif tanpa batas, yuk upgrade ke *Paket Pro Lifetime*!
+
+👑 *Keuntungan Paket Pro Lifetime:*
+• *Rp 250.000 — Cukup Bayar Sekali Saja* (Aktif Selamanya, tanpa biaya bulanan!)
+• *Unlimited Pelanggan* (Tanpa batas kuota)
+• Seluruh data selama trial tetap aman tersimpan
 
 💳 *Rincian Pembayaran:*
-- DANA: ${OWNER_DANA}
-- WhatsApp Konfirmasi: ${OWNER_WA}
+- Transfer DANA: ${OWNER_DANA} (atau scan QRIS langsung di dasbor)
+- Konfirmasi WhatsApp: ${OWNER_WA}
 
-Setelah melakukan transfer, silakan kirimkan bukti pembayaran ke nomor ini agar kami perpanjang segera. Terima kasih!`;
+Setelah transfer, silakan kirim bukti bayar ke nomor ini agar akun Pro Lifetime Anda langsung kami aktifkan permanen. Terima kasih!`;
 
     if ($('remind-message')) $('remind-message').value = templateMsg;
 
