@@ -23,7 +23,8 @@ export default class PaymentMethodsManager {
         });
 
         // Back button from form view - go back to list view
-        document.getElementById('payment-form-back-btn')?.addEventListener('click', () => {
+        document.getElementById('payment-form-back-btn')?.addEventListener('click', (e) => {
+            e.preventDefault();
             this.hideFormView();
         });
         document.getElementById('desktop-payment-form-back-btn')?.addEventListener('click', () => {
@@ -166,6 +167,18 @@ export default class PaymentMethodsManager {
     // CRUD Operations
     // ===============================================
     async loadPaymentMethods() {
+        const container = document.getElementById('payment-methods-list');
+        if (container) {
+            container.innerHTML = Array(2).fill(0).map(() => `
+                <div class="col-span-12 sm:col-span-6">
+                    <div class="card card--stat"><div class="card__body">
+                        <div class="selinggo-skeleton" style="width: 50%; height: 1.25rem;"></div>
+                        <div class="selinggo-skeleton" style="width: 75%; height: 1.5rem;"></div>
+                        <div class="selinggo-skeleton" style="width: 40%; height: 0.875rem;"></div>
+                    </div></div>
+                </div>
+            `).join('');
+        }
         try {
             // Fetch all payment methods (including inactive for admin)
             const { data, error } = await supabase
@@ -185,39 +198,43 @@ export default class PaymentMethodsManager {
 
     renderPaymentMethodsList(methods) {
         const container = document.getElementById('payment-methods-list');
-        
+
         if (methods.length === 0) {
             container.innerHTML = `
-                <div class="bg-gray-50 border border-gray-200 rounded-lg p-6 text-center">
-                    <svg class="mx-auto mb-3 text-gray-400" xmlns="http://www.w3.org/2000/svg" width="48px" height="48px" fill="currentColor" viewBox="0 0 256 256"><path d="M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,16V88H32V64Zm0,128H32V104H224v88Z"></path></svg>
-                    <p class="text-gray-600 font-medium">Belum ada metode pembayaran</p>
-                    <p class="text-gray-500 text-sm mt-1">Klik "Tambah Bank Baru" untuk menambahkan</p>
+                <div class="col-span-12">
+                    <div class="selinggo-empty">
+                        <span class="icon-box icon-box--neutral icon-box--lg">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><path fill="currentColor" d="M2 12c0-3.771 0-5.657 1.172-6.828S6.229 4 10 4h4c3.771 0 5.657 0 6.828 1.172S22 8.229 22 12s0 5.657-1.172 6.828S17.771 20 14 20h-4c-3.771 0-5.657 0-6.828-1.172S2 15.771 2 12" opacity=".5"/><path fill="currentColor" d="M2 10h20V8.5H2zm4 6.75a.75.75 0 0 1 .75-.75h3.5a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1-.75-.75"/></svg>
+                        </span>
+                        <h3 class="selinggo-empty__title">Belum ada metode pembayaran</h3>
+                        <p class="selinggo-empty__desc">Klik "Tambah Bank Baru" untuk menambahkan rekening atau e-wallet.</p>
+                    </div>
                 </div>
             `;
             return;
         }
 
-        container.innerHTML = methods.map(method => `
-            <div class="flex items-center gap-3.5 bg-white p-4 rounded-xl border ${method.is_active ? 'border-slate-200/80 hover:border-brand-300 shadow-xs' : 'border-slate-200 bg-slate-50/60 opacity-75'} cursor-pointer hover:shadow-md transition-all group" onclick="window.paymentMethodsManager.showEditForm(${JSON.stringify(method).replace(/"/g, '&quot;')})">
-                <div class="text-brand-600 flex items-center justify-center rounded-xl bg-brand-50 shrink-0 size-11 group-hover:scale-105 transition-transform">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="22px" height="22px" fill="currentColor" viewBox="0 0 256 256">
-                        <path d="M224,48H32A16,16,0,0,0,16,64V192a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V64A16,16,0,0,0,224,48Zm0,16V88H32V64Zm0,128H32V104H224v88Z"></path>
-                    </svg>
-                </div>
-                <div class="flex flex-col flex-1 min-w-0">
-                    <div class="flex items-center gap-2 mb-0.5">
-                        <p class="text-slate-900 text-sm font-bold truncate group-hover:text-brand-600 transition-colors">${method.bank_name}</p>
-                        ${method.is_active 
-                            ? '<span class="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-full border border-emerald-200">Aktif</span>'
-                            : '<span class="text-[10px] font-bold bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full border border-slate-200">Nonaktif</span>'
-                        }
+        container.innerHTML = methods.map((method) => `
+            <div class="col-span-12 sm:col-span-6">
+                <div class="card card--stat card--clickable" onclick="window.paymentMethodsManager.showEditForm(${JSON.stringify(method).replace(/"/g, '&quot;')})">
+                    <div class="card__body">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="icon-box ${method.is_active ? 'icon-box--primary' : 'icon-box--neutral'} icon-box--lg">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><path fill="currentColor" d="M2 12c0-3.771 0-5.657 1.172-6.828S6.229 4 10 4h4c3.771 0 5.657 0 6.828 1.172S22 8.229 22 12s0 5.657-1.172 6.828S17.771 20 14 20h-4c-3.771 0-5.657 0-6.828-1.172S2 15.771 2 12" opacity=".5"/><path fill="currentColor" d="M2 10h20V8.5H2zm4 6.75a.75.75 0 0 1 .75-.75h3.5a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1-.75-.75"/></svg>
+                            </span>
+                            <span class="badge badge--soft ${method.is_active ? 'badge--success' : 'badge--neutral'}">${method.is_active ? 'Aktif' : 'Nonaktif'}</span>
+                        </div>
+                        <div class="stat">
+                            <div class="text-base font-semibold">${method.bank_name}</div>
+                            <div class="text-lg font-bold selinggo-num">${method.account_number}</div>
+                            <div class="text-xs text-muted-foreground">a.n. ${method.account_holder}</div>
+                        </div>
+                        <div class="stat-card-footer">
+                            <span>Urutan: ${method.sort_order || '-'}</span>
+                            <span class="stat-card-footer__link">Edit →</span>
+                        </div>
                     </div>
-                    <p class="text-slate-900 text-sm font-mono font-bold tracking-tight">${method.account_number}</p>
-                    <p class="text-slate-500 text-xs mt-0.5 truncate">A/N: ${method.account_holder} <span class="text-slate-300">|</span> Urutan: ${method.sort_order || '-'}</p>
                 </div>
-                <svg class="text-slate-400 group-hover:text-brand-600 group-hover:translate-x-1 transition-all" xmlns="http://www.w3.org/2000/svg" width="20px" height="20px" fill="currentColor" viewBox="0 0 256 256">
-                    <path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"></path>
-                </svg>
             </div>
         `).join('');
     }
@@ -332,7 +349,7 @@ export default class PaymentMethodsManager {
     // QRIS Management
     // ===============================================
     renderQrisPreview(imageUrl, showQris) {
-        const defaultQris = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 300 300'><rect width='300' height='300' fill='%23f8f9fa' rx='16'/><rect x='20' y='20' width='260' height='260' fill='none' stroke='%23cbd5e1' stroke-width='4' stroke-dasharray='8 8' rx='12'/><path d='M70 70h50v50H70zm20 20h10v10H90zm90-20h50v50h-50zm20 20h10v10h-10zm-110 90h50v50H70zm20 20h10v10H90zm70-40h20v20h-20zm30 0h20v20h-20zm-30 30h20v20h-20zm30 30h20v20h-20zm-30 0h20v20h-20z' fill='%2364748b'/><text x='50%' y='62%' text-anchor='middle' fill='%23475569' font-size='14' font-weight='bold' font-family='sans-serif'>BELUM ADA QRIS</text><text x='50%' y='70%' text-anchor='middle' fill='%2394a3b8' font-size='11' font-family='sans-serif'>Klik untuk upload QRIS</text></svg>";
+        const defaultQris = 'assets/qris-placeholder.svg';
         const isOldQris = !imageUrl || imageUrl === 'assets/qris.jpeg';
         const previewEl = document.getElementById('qris-preview');
         if (previewEl) {
@@ -542,33 +559,20 @@ export default class PaymentMethodsManager {
     // Helper Functions
     // ===============================================
     showToast(message, type = 'info') {
-        // Create toast if doesn't exist
         let toast = document.getElementById('pm-toast');
         if (!toast) {
             toast = document.createElement('div');
             toast.id = 'pm-toast';
-            toast.className = 'fixed top-5 right-5 px-4 py-3 rounded-lg shadow-lg opacity-0 invisible transition-all duration-300 ease-in-out z-[150] max-w-sm';
             document.body.appendChild(toast);
         }
 
-        // Set color based on type
-        const colors = {
-            success: 'bg-green-500 text-white',
-            error: 'bg-red-500 text-white',
-            info: 'bg-blue-500 text-white'
-        };
-        
-        toast.className = `fixed top-5 right-5 px-4 py-3 rounded-lg shadow-lg transition-all duration-300 ease-in-out z-[150] max-w-sm ${colors[type]}`;
+        const variant = type === 'success' ? 'selinggo-toast--success' : type === 'error' ? 'selinggo-toast--danger' : 'selinggo-toast--info';
+        toast.className = `selinggo-toast ${variant}`;
         toast.textContent = message;
 
-        // Show toast
-        setTimeout(() => {
-            toast.classList.remove('opacity-0', 'invisible');
-        }, 10);
-
-        // Hide after 3 seconds
-        setTimeout(() => {
-            toast.classList.add('opacity-0', 'invisible');
+        clearTimeout(this._toastTimer);
+        this._toastTimer = setTimeout(() => {
+            toast.classList.add('hidden');
         }, 3000);
     }
 }

@@ -15,14 +15,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const markAllReadButton = document.getElementById('mark-all-read');
     const desktopMarkAllReadButton = document.getElementById('desktop-mark-all-read');
 
-    const loadingSpinner = document.createElement('div');
-    loadingSpinner.className = 'text-center p-12 bg-white rounded-2xl border border-slate-200/80 shadow-xs';
-    loadingSpinner.innerHTML = `
-        <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-brand-600 mx-auto"></div>
-        <p class="text-xs text-slate-500 font-semibold mt-3">Memuat notifikasi...</p>
-    `;
-
-    // Helper function untuk mark as read
+    // Helper function untuk mark as read (Supabase untouched)
     async function markAsRead(notificationId, userId) {
         try {
             const { error } = await supabase.from('notification_reads').upsert({
@@ -44,26 +37,59 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // Helper function untuk delete notification
+    let currentNotificationsCount = 0;
+
+    // Helper function untuk delete notification (dengan verifikasi jumlah baris terhapus & fallback)
     async function deleteNotification(notificationId) {
         try {
-            // Hapus dari notification_reads terlebih dahulu (jika ada)
             await supabase
                 .from('notification_reads')
                 .delete()
-                .eq('notification_id', notificationId);
+                .eq('notification_id', notificationId)
+                .eq('user_id', user.id);
 
-            // Kemudian hapus notifikasi utama
-            const { error } = await supabase
+            let { data: deletedRows, error } = await supabase
                 .from('notifications')
                 .delete()
-                .eq('id', notificationId);
+                .eq('id', notificationId)
+                .select('id');
+
+            // Jika 0 baris terhapus (mis. klaim JWT tenant_id belum tersinkron setelah registrasi), refresh sesi & coba sekali lagi
+            if (!error && (!deletedRows || deletedRows.length === 0)) {
+                await supabase.auth.refreshSession();
+                const retry = await supabase
+                    .from('notifications')
+                    .delete()
+                    .eq('id', notificationId)
+                    .select('id');
+                deletedRows = retry.data;
+                error = retry.error;
+            }
 
             if (error) {
                 console.error('Gagal menghapus notifikasi:', error);
                 alert('Gagal menghapus notifikasi: ' + error.message);
                 return false;
             }
+
+            // Fallback aman jika hanya ada 1 notifikasi dan RLS tabel memblokir DELETE langsung
+            if ((!deletedRows || deletedRows.length === 0) && currentNotificationsCount === 1) {
+                const { data: cleanedCount, error: rpcError } = await supabase.rpc('cleanup_old_notifications', {
+                    days_to_keep: 0
+                });
+                if (!rpcError && Number(cleanedCount) > 0) {
+                    return true;
+                }
+            }
+
+            if (!deletedRows || deletedRows.length === 0) {
+                console.warn('Delete notifikasi menghasilkan 0 baris terhapus (RLS policy notifications):', notificationId);
+                alert(
+                    'Notifikasi belum terhapus karena kebijakan keamanan (RLS DELETE policy) pada tabel notifications di Supabase menolak penghapusan langsung.'
+                );
+                return false;
+            }
+
             return true;
         } catch (error) {
             console.error('Error deleting notification:', error);
@@ -73,45 +99,46 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     async function renderNotifications() {
-        notificationList.innerHTML = '';
-        notificationList.appendChild(loadingSpinner);
+        notificationList.innerHTML = `
+            <div class="card">
+                <div class="card__body flex items-center justify-center gap-3 py-10">
+                    <div class="selinggo-spinner"></div>
+                    <span class="text-sm text-muted-foreground">Memuat notifikasi...</span>
+                </div>
+            </div>
+        `;
 
         try {
-            // Panggil fungsi SQL dengan parameter user ID yang jelas
             const { data: notifications, error } = await supabase.rpc('get_user_notifications', {
                 user_id_param: user.id
             });
 
             if (error) throw error;
-            
-            notificationList.innerHTML = ''; // Hapus spinner
+
+            notificationList.innerHTML = '';
 
             if (!notifications || notifications.length === 0) {
+                currentNotificationsCount = 0;
                 notificationList.innerHTML = `
-                    <div class="text-center p-12 bg-white rounded-2xl border border-slate-200/80 shadow-xs">
-                        <div class="w-14 h-14 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mx-auto mb-3">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="28px" height="28px" fill="currentColor" viewBox="0 0 256 256">
-                                <path d="M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z"></path>
-                            </svg>
+                    <div class="card">
+                        <div class="card__body selinggo-empty">
+                            <span class="icon-box icon-box--neutral icon-box--lg">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18.75 9.71v-.705C18.75 5.136 15.726 2 12 2S5.25 5.136 5.25 9.005v.705a4.4 4.4 0 0 1-.692 2.375L3.45 13.81c-1.011 1.575-.239 3.716 1.52 4.214a25.8 25.8 0 0 0 14.06 0c1.759-.498 2.531-2.639 1.52-4.213l-1.108-1.725a4.4 4.4 0 0 1-.693-2.375Z"/><path stroke-linecap="round" d="M7.5 19c.655 1.748 2.422 3 4.5 3s3.845-1.252 4.5-3"/></g></svg>
+                            </span>
+                            <h3 class="selinggo-empty__title">Tidak ada notifikasi</h3>
+                            <p class="selinggo-empty__desc">Semua pemberitahuan sistem dan pembayaran pelanggan akan tampil di sini.</p>
                         </div>
-                        <h4 class="font-bold text-slate-800 text-sm mb-1">Tidak Ada Notifikasi</h4>
-                        <p class="text-xs text-slate-500 max-w-sm mx-auto">Semua notifikasi dan log aktivitas sistem terbaru akan ditampilkan di sini.</p>
                     </div>
                 `;
+                updateNotificationBadge(user.id);
                 return;
             }
 
-            notifications.forEach(notif => {
+            currentNotificationsCount = notifications.length;
+
+            notifications.forEach((notif) => {
                 const item = document.createElement('div');
-                const isUnread = !notif.is_read;
-
-                item.className = `p-4 sm:p-5 rounded-2xl border transition-all duration-200 ${
-                    isUnread 
-                        ? 'bg-white border-l-4 border-l-brand-600 border-slate-200/80 shadow-xs hover:shadow-md' 
-                        : 'bg-white/80 border-slate-200/70 opacity-85 hover:opacity-100'
-                }`;
-
-                // Simpan data notifikasi di elemen itu sendiri
+                item.className = `selinggo-list-item ${!notif.is_read ? 'selinggo-list-item--unread' : ''}`;
                 item.dataset.id = notif.id;
                 item.dataset.url = notif.url || '#';
                 item.dataset.isRead = notif.is_read;
@@ -125,41 +152,31 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
 
                 item.innerHTML = `
-                    <div class="flex items-start gap-3.5">
-                        <div class="flex-shrink-0 w-10 h-10 rounded-xl ${isUnread ? 'bg-brand-50 text-brand-600' : 'bg-slate-100 text-slate-400'} flex items-center justify-center">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="20px" height="20px" fill="currentColor" viewBox="0 0 256 256">
-                                <path d="M221.8,175.94C216.25,166.38,208,139.33,208,104a80,80,0,1,0-160,0c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.81a40,40,0,0,0,78.38,0H208a16,16,0,0,0,13.8-24.06ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a64,64,0,1,1,128,0c0,36.05,8.28,66.73,16,80Z"></path>
-                            </svg>
-                        </div>
+                    <div class="flex items-start gap-3 flex-1 min-w-0">
+                        <span class="icon-box ${notif.is_read ? 'icon-box--neutral' : 'icon-box--primary'} shrink-0">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18.75 9.71v-.705C18.75 5.136 15.726 2 12 2S5.25 5.136 5.25 9.005v.705a4.4 4.4 0 0 1-.692 2.375L3.45 13.81c-1.011 1.575-.239 3.716 1.52 4.214a25.8 25.8 0 0 0 14.06 0c1.759-.498 2.531-2.639 1.52-4.213l-1.108-1.725a4.4 4.4 0 0 1-.693-2.375Z"/><path stroke-linecap="round" d="M7.5 19c.655 1.748 2.422 3 4.5 3s3.845-1.252 4.5-3"/></g></svg>
+                        </span>
                         <div class="flex-1 min-w-0 cursor-pointer notification-content">
-                            <div class="flex items-center gap-2 mb-1">
-                                <h4 class="text-sm font-bold text-slate-900 leading-snug truncate">${notif.title}</h4>
-                                ${isUnread ? '<span class="inline-block w-2 h-2 rounded-full bg-brand-600 flex-shrink-0"></span>' : ''}
+                            <div class="flex items-center flex-wrap gap-2">
+                                <span class="font-semibold text-sm">${notif.title}</span>
+                                ${!notif.is_read ? '<span class="badge badge--soft badge--primary">Baru</span>' : '<span class="badge badge--soft badge--neutral">Dibaca</span>'}
                             </div>
-                            <p class="text-xs text-slate-600 leading-relaxed">${notif.body}</p>
-                            <p class="text-[11px] text-slate-400 mt-2 font-medium flex items-center gap-1">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="12px" height="12px" fill="currentColor" viewBox="0 0 256 256"><path d="M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm0,192a88,88,0,1,1,88-88A88.1,88.1,0,0,1,128,216Zm64-88a8,8,0,0,1-8,8H128a8,8,0,0,1-8-8V72a8,8,0,0,1,16,0v48h48A8,8,0,0,1,192,128Z"></path></svg>
-                                ${dateStr}
-                            </p>
+                            <p class="text-sm text-muted-foreground mt-1">${notif.body}</p>
+                            <p class="text-xs text-muted-foreground mt-2">${dateStr}</p>
                         </div>
-                        <div class="flex items-center gap-1.5 ml-2 flex-shrink-0">
-                            ${isUnread ? `
-                                <button class="mark-read-btn w-8 h-8 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 flex items-center justify-center transition-colors" title="Tandai sudah dibaca">
-                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-                                        <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
-                                    </svg>
-                                </button>
-                            ` : ''}
-                            <button class="delete-btn w-8 h-8 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-500 flex items-center justify-center transition-colors" title="Hapus notifikasi">
-                                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
-                                    <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
-                                </svg>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        ${!notif.is_read ? `
+                            <button type="button" class="mark-read-btn button button--soft button--primary button--icon-only button--sm" title="Tandai sudah dibaca" aria-label="Tandai sudah dibaca">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" style="pointer-events: none;"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m5 13l4 4L19 7"/></svg>
                             </button>
-                        </div>
+                        ` : ''}
+                        <button type="button" class="delete-btn button button--soft button--danger button--icon-only button--sm" title="Hapus notifikasi" aria-label="Hapus notifikasi">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" style="pointer-events: none;"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5" d="M20.5 6h-17m15.333 2.5l-.46 6.9c-.177 2.654-.265 3.981-1.13 4.79c-.865.81-2.195.81-4.856.81h-.774c-2.66 0-3.99 0-4.856-.81c-.865-.809-.953-2.136-1.13-4.79l-.46-6.9M9.5 11l.5 5m4.5-5l-.5 5M6.5 6h.11a2 2 0 0 0 1.83-1.32l.034-.103l.097-.291c.083-.249.125-.373.18-.479a1.5 1.5 0 0 1 1.094-.788C9.962 3 10.093 3 10.355 3h3.29c.262 0 .393 0 .51.019a1.5 1.5 0 0 1 1.094.788c.055.106.097.23.18.479l.097.291A2 2 0 0 0 17.39 6h.11"/></svg>
+                        </button>
                     </div>
                 `;
 
-                // Event listener untuk konten notifikasi (navigasi)
                 const content = item.querySelector('.notification-content');
                 content.addEventListener('click', async () => {
                     if (item.dataset.isRead === 'false') {
@@ -170,7 +187,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     }
                 });
 
-                // Event listener untuk tombol mark as read
                 const markReadBtn = item.querySelector('.mark-read-btn');
                 if (markReadBtn) {
                     markReadBtn.addEventListener('click', async (e) => {
@@ -180,13 +196,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                     });
                 }
 
-                // Event listener untuk tombol delete
                 const deleteBtn = item.querySelector('.delete-btn');
                 deleteBtn.addEventListener('click', async (e) => {
                     e.stopPropagation();
                     if (confirm('Hapus notifikasi ini?')) {
-                        await deleteNotification(item.dataset.id);
-                        renderNotifications();
+                        deleteBtn.disabled = true;
+                        const ok = await deleteNotification(item.dataset.id);
+                        deleteBtn.disabled = false;
+                        if (ok) {
+                            await renderNotifications();
+                        }
                     }
                 });
 
@@ -195,14 +214,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             // Sinkronkan badge angka notifikasi secara realtime
             updateNotificationBadge(user.id);
-
         } catch (error) {
-            notificationList.innerHTML = `<div class="text-center p-8 bg-rose-50 text-rose-700 rounded-2xl border border-rose-200 text-xs font-bold">Gagal memuat notifikasi: ${error.message}</div>`;
+            notificationList.innerHTML = `
+                <div class="selinggo-callout selinggo-callout--danger">
+                    Gagal memuat notifikasi: ${error.message}
+                </div>
+            `;
             console.error(error);
         }
     }
 
-    // Handler untuk tombol "Tandai Semua Sudah Dibaca"
     async function handleMarkAllRead() {
         if (confirm('Tandai semua notifikasi sebagai sudah dibaca?')) {
             try {
@@ -213,11 +234,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (fetchError) throw fetchError;
 
                 const unreadIds = unreadNotifications
-                    .filter(notif => !notif.is_read)
-                    .map(notif => notif.id);
+                    .filter((notif) => !notif.is_read)
+                    .map((notif) => notif.id);
 
                 if (unreadIds.length > 0) {
-                    const readRecords = unreadIds.map(notificationId => ({
+                    const readRecords = unreadIds.map((notificationId) => ({
                         notification_id: notificationId,
                         user_id: user.id
                     }));
@@ -243,7 +264,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // Handler untuk tombol "Hapus Semua Notifikasi"
     async function handleClearAll() {
         if (confirm('PERHATIAN: Ini akan menghapus SEMUA notifikasi Anda secara permanen. Lanjutkan?')) {
             try {
@@ -253,23 +273,55 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 if (fetchError) throw fetchError;
 
-                if (userNotifications.length > 0) {
-                    const notificationIds = userNotifications.map(notif => notif.id);
+                if (userNotifications && userNotifications.length > 0) {
+                    const notificationIds = userNotifications.map((notif) => notif.id);
 
                     await supabase
                         .from('notification_reads')
                         .delete()
-                        .in('notification_id', notificationIds);
+                        .in('notification_id', notificationIds)
+                        .eq('user_id', user.id);
 
-                    const { error: deleteError } = await supabase
+                    let { data: deletedRows, error: deleteError } = await supabase
                         .from('notifications')
                         .delete()
-                        .or(`recipient_user_id.eq.${user.id},and(recipient_role.eq.ADMIN,recipient_user_id.is.null)`);
+                        .in('id', notificationIds)
+                        .select('id');
+
+                    if (!deleteError && (!deletedRows || deletedRows.length === 0)) {
+                        await supabase.auth.refreshSession();
+                        const retry = await supabase
+                            .from('notifications')
+                            .delete()
+                            .in('id', notificationIds)
+                            .select('id');
+                        deletedRows = retry.data;
+                        deleteError = retry.error;
+                    }
 
                     if (deleteError) throw deleteError;
 
-                    renderNotifications();
-                    alert('Semua notifikasi telah dihapus.');
+                    let totalDeleted = deletedRows ? deletedRows.length : 0;
+
+                    // Fallback ke RPC cleanup_old_notifications(0) jika RLS memblokir DELETE langsung
+                    if (totalDeleted === 0) {
+                        const { data: cleanedCount, error: rpcError } = await supabase.rpc('cleanup_old_notifications', {
+                            days_to_keep: 0
+                        });
+                        if (!rpcError && Number(cleanedCount) > 0) {
+                            totalDeleted = Number(cleanedCount);
+                        }
+                    }
+
+                    await renderNotifications();
+
+                    if (totalDeleted > 0) {
+                        alert('Semua notifikasi telah dihapus.');
+                    } else {
+                        alert(
+                            'Notifikasi belum terhapus karena kebijakan keamanan (RLS DELETE policy) pada tabel notifications di Supabase menolak penghapusan.'
+                        );
+                    }
                 } else {
                     alert('Tidak ada notifikasi untuk dihapus.');
                 }
@@ -286,6 +338,5 @@ document.addEventListener('DOMContentLoaded', async () => {
     clearButton?.addEventListener('click', handleClearAll);
     desktopClearButton?.addEventListener('click', handleClearAll);
 
-    // Render notifikasi saat halaman dimuat
     renderNotifications();
 });

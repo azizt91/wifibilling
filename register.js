@@ -138,17 +138,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (loading) {
             button.disabled = true;
-            span.innerHTML = 'Memproses...';
-            button.classList.add('opacity-75', 'cursor-not-allowed');
+            span.textContent = 'Memproses...';
         } else {
             button.disabled = false;
             span.innerHTML = `
-                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/>
+                Daftar Sekarang
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 12h16m0 0l-6-6m6 6l-6 6" />
                 </svg>
-                Daftar
             `;
-            button.classList.remove('opacity-75', 'cursor-not-allowed');
         }
     }
 });

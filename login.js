@@ -17,15 +17,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnTogglePassword = document.getElementById('btn-toggle-password');
     btnTogglePassword?.addEventListener('click', () => {
         if (!passwordInput) return;
-        if (passwordInput.type === 'password') {
-            passwordInput.type = 'text';
-            btnTogglePassword.classList.add('text-brand-600');
-            btnTogglePassword.classList.remove('text-slate-400');
-        } else {
-            passwordInput.type = 'password';
-            btnTogglePassword.classList.remove('text-brand-600');
-            btnTogglePassword.classList.add('text-slate-400');
-        }
+        const reveal = passwordInput.type === 'password';
+        passwordInput.type = reveal ? 'text' : 'password';
+        btnTogglePassword.setAttribute('aria-pressed', String(reveal));
+        btnTogglePassword.style.color = reveal ? 'var(--color-primary)' : '';
     });
 
     loginForm.addEventListener('submit', async (event) => {
@@ -137,17 +132,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (loading) {
             button.disabled = true;
-            span.innerHTML = 'Memproses...';
-            button.classList.add('opacity-75', 'cursor-not-allowed');
+            span.textContent = 'Memproses...';
         } else {
             button.disabled = false;
             span.innerHTML = `
-                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"/>
+                Masuk ke Akun
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 12h16m0 0l-6-6m6 6l-6 6" />
                 </svg>
-                Masuk
             `;
-            button.classList.remove('opacity-75', 'cursor-not-allowed');
         }
     }
 });

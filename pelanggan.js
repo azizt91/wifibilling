@@ -56,29 +56,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // Helper function to set active filter button
+    // Helper function to set active filter button (Stisla .selinggo-tab)
     function setActiveFilterButton(filterType) {
-        // Reset all buttons first
         Object.values(filterButtons).forEach(btn => {
-            btn.classList.remove('bg-[#683fe4]');
-            btn.classList.add('bg-[#eae8f3]');
-            const btnText = btn.querySelector('p');
-            if (btnText) {
-                btnText.classList.remove('text-white');
-                btnText.classList.add('text-[#110e1b]');
-            }
+            if (!btn) return;
+            btn.classList.remove('is-active');
         });
-
-        // Set active button
         const activeButton = filterButtons[filterType];
         if (activeButton) {
-            activeButton.classList.remove('bg-[#eae8f3]');
-            activeButton.classList.add('bg-[#683fe4]');
-            const activeButtonText = activeButton.querySelector('p');
-            if (activeButtonText) {
-                activeButtonText.classList.remove('text-[#110e1b]');
-                activeButtonText.classList.add('text-white');
-            }
+            activeButton.classList.add('is-active');
         }
     }
 
@@ -236,37 +222,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('customer-package').addEventListener('change', handlePaketChange);
 
 
-        // Filter buttons
+        // Filter buttons (Stisla .selinggo-tab)
         Object.keys(filterButtons).forEach(key => {
+            if (!filterButtons[key]) return;
             filterButtons[key].addEventListener('click', () => {
-                currentFilter = key; // Set filter yang sedang aktif
-
-                // Loop ke semua tombol filter untuk mereset tampilannya
-                Object.values(filterButtons).forEach(btn => {
-                    btn.classList.remove('bg-[#683fe4]', 'text-white'); // Hapus kelas aktif
-                    btn.classList.add('bg-[#eae8f3]'); // Kembalikan warna latar non-aktif
-
-                    // Ambil elemen <p> di dalam tombol
-                    const textElement = btn.querySelector('p');
-                    if (textElement) {
-                        textElement.classList.remove('text-white'); // Hapus warna teks aktif
-                        textElement.classList.add('text-[#110e1b]'); // Kembalikan warna teks non-aktif
-                    }
-                });
-
-                const activeButton = filterButtons[key];
-                // Terapkan kelas aktif pada tombol yang baru diklik
-                activeButton.classList.remove('bg-[#eae8f3]');
-                activeButton.classList.add('bg-[#683fe4]', 'text-white');
-
-                // Terapkan warna teks aktif pada elemen <p> di dalamnya
-                const activeText = activeButton.querySelector('p');
-                if (activeText) {
-                    activeText.classList.remove('text-[#110e1b]');
-                    activeText.classList.add('text-white'); // Menggunakan 'text-white' yang lebih standar di Tailwind
-                }
-
-                fetchData(); // Muat ulang data sesuai filter baru
+                currentFilter = key;
+                setActiveFilterButton(key);
+                fetchData();
             });
         });
 
@@ -335,19 +297,41 @@ document.addEventListener('DOMContentLoaded', async () => {
         customerList.innerHTML = '';
         if (!data || data.length === 0) {
             customerList.innerHTML = `
-                <div class="col-span-full flex flex-col items-center justify-center py-12 px-4 bg-white rounded-2xl border border-slate-200/80 shadow-xs">
-                    <img src="assets/no_data.svg" alt="No Data" class="w-48 h-48 mb-4 opacity-80">
-                    <p class="text-center text-slate-700 text-base font-bold">Tidak ada pelanggan ditemukan</p>
-                    <p class="text-center text-slate-400 text-xs mt-1">Coba ubah filter atau kata kunci pencarian</p>
+                <div class="selinggo-empty">
+                    <span class="icon-box icon-box--neutral icon-box--lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><circle cx="12" cy="6" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/><path fill="none" stroke="currentColor" stroke-width="1.5" d="M20 17.5c0 2.485 0 4.5-8 4.5s-8-2.015-8-4.5S7.582 13 12 13s8 2.015 8 4.5Z"/></svg>
+                    </span>
+                    <h3 class="selinggo-empty__title">Tidak ada pelanggan ditemukan</h3>
+                    <p class="selinggo-empty__desc">Coba ubah filter status atau kata kunci pencarian.</p>
                 </div>
             `;
             return;
         }
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'table-responsive';
+        wrapper.innerHTML = `
+            <table class="table table--hover table--align-middle">
+                <thead class="table__head--alt">
+                    <tr>
+                        <th scope="col">Pelanggan</th>
+                        <th scope="col">IDPL</th>
+                        <th scope="col">Tanggal</th>
+                        <th scope="col">Status</th>
+                        <th scope="col" class="text-end">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody id="customer-table-body"></tbody>
+            </table>
+        `;
+        customerList.appendChild(wrapper);
+        const tbody = wrapper.querySelector('#customer-table-body');
+
         data.forEach(profile => {
             const isAktif = profile.status === 'AKTIF';
             const statusBadge = isAktif
-                ? '<span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">Aktif</span>'
-                : '<span class="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">Cabut</span>';
+                ? '<span class="badge badge--soft badge--success">Aktif</span>'
+                : '<span class="badge badge--soft badge--danger">Cabut</span>';
 
             let dateInfo;
             if (!isAktif) {
@@ -358,38 +342,34 @@ document.addEventListener('DOMContentLoaded', async () => {
             } else {
                 const installDate = profile.installation_date
                     ? new Date(profile.installation_date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
-                    : 'N/A';
+                    : '-';
                 dateInfo = `Pasang: ${installDate}`;
             }
 
             const avatarUrl = getCustomerAvatar(profile);
-            const customerItem = document.createElement('div');
-            customerItem.className = "group flex items-center gap-3.5 bg-white p-3.5 sm:p-4 rounded-xl md:rounded-2xl border border-slate-200/80 hover:border-brand-300 hover:shadow-md transition-all duration-150 cursor-pointer";
-            customerItem.innerHTML = `
-                <div class="relative shrink-0">
-                    <div class="bg-center bg-no-repeat aspect-square bg-cover rounded-full h-12 w-12 sm:h-13 sm:w-13 border border-slate-100 shadow-xs" style="background-image: url('${avatarUrl}');"></div>
-                    <span class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white ${isAktif ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
-                </div>
-                <div class="flex flex-col justify-center min-w-0 flex-1">
-                    <div class="flex items-center justify-between gap-2">
-                        <p class="text-slate-900 text-sm sm:text-base font-bold truncate group-hover:text-brand-600 transition-colors">${profile.full_name}</p>
-                        <div class="shrink-0">${statusBadge}</div>
+            const initials = (profile.full_name || 'P').charAt(0).toUpperCase();
+            const row = document.createElement('tr');
+            row.style.cursor = 'pointer';
+            row.innerHTML = `
+                <td>
+                    <div class="flex items-center gap-3">
+                        <span class="avatar avatar--sm avatar--circle">
+                            <img class="avatar__image" src="${avatarUrl}" alt="" onerror="this.style.display='none'" />
+                            <span class="avatar__fallback">${initials}</span>
+                        </span>
+                        <div class="min-w-0">
+                            <div class="font-medium">${profile.full_name || '-'}</div>
+                            ${profile.address ? `<div class="text-xs text-muted-foreground">${profile.address}</div>` : ''}
+                        </div>
                     </div>
-                    <div class="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
-                        <span class="font-mono font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded text-[10px] tracking-wide">${profile.idpl || '-'}</span>
-                        <span class="text-slate-300">•</span>
-                        <span class="truncate text-[11px]">${dateInfo}</span>
-                    </div>
-                    ${profile.address ? `
-                    <p class="text-[11px] text-slate-400 truncate mt-1 flex items-center gap-1">
-                        <svg class="w-3 h-3 shrink-0 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
-                        </svg>
-                        <span class="truncate">${profile.address}</span>
-                    </p>` : ''}
-                </div>`;
-            customerItem.addEventListener('click', () => openDetailView(profile.id));
-            customerList.appendChild(customerItem);
+                </td>
+                <td class="text-xs text-muted-foreground"><code>${profile.idpl || '-'}</code></td>
+                <td class="text-xs text-muted-foreground selinggo-num">${dateInfo}</td>
+                <td>${statusBadge}</td>
+                <td class="text-end"><span class="stat-card-footer__link">Detail →</span></td>
+            `;
+            row.addEventListener('click', () => openDetailView(profile.id));
+            tbody.appendChild(row);
         });
     }
 
@@ -1042,20 +1022,32 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    // UI Helpers
+    // UI Helpers (Native Stisla v3)
     function showLoading() {
-        customerList.innerHTML = Array(10).fill('').map(() => `<div class="skeleton-item flex items-center gap-4 bg-white px-4 min-h-[72px] py-2 justify-between border-b border-gray-100 animate-pulse"><div class="flex items-center gap-4 w-full"><div class="bg-gray-200 rounded-full h-14 w-14 shrink-0"></div><div class="flex flex-col justify-center gap-2 overflow-hidden flex-1"><div class="bg-gray-200 h-4 w-3/4 rounded"></div><div class="bg-gray-200 h-3 w-1/2 rounded"></div></div><div class="shrink-0 ml-auto"><div class="bg-gray-200 h-6 w-16 rounded-full"></div></div></div></div>`).join('');
+        customerList.innerHTML = `
+            <div class="p-4 flex flex-col gap-3">
+                ${Array(5).fill('').map(() => `
+                    <div class="flex items-center gap-3 py-2">
+                        <div class="selinggo-skeleton" style="width: 2.25rem; height: 2.25rem; border-radius: 9999px; flex-shrink: 0;"></div>
+                        <div class="flex-1 flex flex-col gap-2">
+                            <div class="selinggo-skeleton" style="width: 40%; height: 0.875rem;"></div>
+                            <div class="selinggo-skeleton" style="width: 24%; height: 0.7rem;"></div>
+                        </div>
+                        <div class="selinggo-skeleton" style="width: 4rem; height: 1.4rem; border-radius: 9999px;"></div>
+                    </div>
+                `).join('')}
+            </div>
+        `;
     }
 
     async function loadUnpaidBills(profileId) {
         const unpaidBillsList = document.getElementById('unpaid-bills-list');
-        unpaidBillsList.innerHTML = '<p class="text-sm text-gray-500 px-4">Memuat tagihan...</p>';
+        unpaidBillsList.innerHTML = '<p class="text-sm text-muted-foreground">Memuat tagihan...</p>';
 
-        // const { data, error } = await supabase.from('invoices').select('*').eq('customer_id', profileId).eq('status', 'unpaid');
         const { data, error } = await supabase.from('invoices').select('*, profiles!inner(*), packages(price)').eq('customer_id', profileId).eq('status', 'unpaid');
 
         if (error) {
-            unpaidBillsList.innerHTML = `<p class="text-sm text-red-500 px-4">Gagal memuat tagihan.</p>`;
+            unpaidBillsList.innerHTML = `<p class="text-sm" style="color: var(--color-danger);">Gagal memuat tagihan.</p>`;
             return;
         }
 
@@ -1063,16 +1055,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             unpaidBillsList.innerHTML = '';
             data.forEach(bill => {
                 unpaidBillsList.innerHTML += `
-                    <div class="flex items-center gap-4 bg-[#f0eff3] px-4 min-h-[72px] py-2 justify-between rounded-lg mb-2">
-                        <div class="flex flex-col justify-center">
-                            <p class="text-[#110e1b] text-base font-medium">${bill.profiles.full_name || '-'}</p>
-                            <p class="text-[#625095] text-sm">${bill.invoice_period || '-'}</p>
+                    <div class="selinggo-list-item">
+                        <div>
+                            <div class="font-medium text-sm">${bill.profiles.full_name || '-'}</div>
+                            <div class="text-xs text-muted-foreground">${bill.invoice_period || '-'}</div>
                         </div>
-                        <div class="shrink-0"><p class="text-yellow-600 text-sm font-bold">${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(bill.packages ? bill.packages.price : bill.amount)}</p></div>
+                        <span class="badge badge--soft badge--warning selinggo-num">${new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(bill.packages ? bill.packages.price : bill.amount)}</span>
                     </div>`;
             });
         } else {
-            unpaidBillsList.innerHTML = '<p class="text-sm text-gray-500 px-4">Tidak ada tagihan yang belum dibayar.</p>';
+            unpaidBillsList.innerHTML = '<p class="text-sm text-muted-foreground">Tidak ada tagihan yang belum dibayar.</p>';
         }
     }
 

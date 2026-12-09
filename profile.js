@@ -15,6 +15,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const adminName = document.getElementById('adminName');
     const adminEmail = document.getElementById('adminEmail');
     const saveBtn = document.getElementById('save-btn');
+    const cancelBtn = document.getElementById('cancel-btn');
     const editNama = document.getElementById('edit-nama');
     const editUser = document.getElementById('edit-user');
     const editPassword = document.getElementById('edit-password');
@@ -86,7 +87,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (profileAvatar) {
             profileAvatar.style.backgroundColor = 'transparent';
             profileAvatar.style.backgroundImage = 'none';
-            profileAvatar.innerHTML = `<img id="profileAvatarImg" src="${validPhoto}" alt="Avatar" class="w-full h-full object-cover rounded-full" onerror="this.onerror=null; this.src='assets/avatar_male.svg';">`;
+            profileAvatar.innerHTML = `<img id="profileAvatarImg" src="${validPhoto}" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover; border-radius: 9999px;" onerror="this.onerror=null; this.src='assets/avatar_male.svg';">`;
         }
     }
 
@@ -202,13 +203,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         const originalText = saveBtn.innerHTML;
-        saveBtn.innerHTML = `
-            <svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white inline-block" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-            </svg>
-            Menyimpan...
-        `;
+        saveBtn.textContent = 'Menyimpan...';
         saveBtn.disabled = true;
 
         try {
@@ -243,24 +238,22 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function showSkeletonLoading() {
         if (adminName) {
-            adminName.className = 'h-6 bg-slate-200 rounded animate-pulse w-36 mx-auto mb-2';
-            adminName.textContent = '';
+            adminName.textContent = 'Memuat...';
         }
         if (adminEmail) {
-            adminEmail.className = 'h-4 bg-slate-200 rounded animate-pulse w-44 mx-auto';
-            adminEmail.textContent = '';
+            adminEmail.textContent = '...';
         }
-        if (profileAvatar) profileAvatar.classList.add('animate-pulse');
+        if (profileAvatar) profileAvatar.classList.add('selinggo-skeleton');
     }
 
     function hideSkeletonLoading() {
         if (adminName) {
-            adminName.className = 'text-xl font-extrabold text-slate-900 leading-tight';
+            adminName.className = 'text-lg font-semibold';
         }
         if (adminEmail) {
-            adminEmail.className = 'text-xs sm:text-sm text-slate-500 font-medium mt-1';
+            adminEmail.className = 'text-sm text-muted-foreground';
         }
-        if (profileAvatar) profileAvatar.classList.remove('animate-pulse');
+        if (profileAvatar) profileAvatar.classList.remove('selinggo-skeleton');
     }
 
     async function handleLogout() {
@@ -281,6 +274,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // --- Initialize Event Listeners ---
+    if (cancelBtn) {
+        cancelBtn.addEventListener('click', () => {
+            if (currentAdminData) populateProfileData(currentAdminData);
+        });
+    }
     if (saveBtn) saveBtn.addEventListener('click', saveChanges);
     if (logoutBtn) logoutBtn.addEventListener('click', handleLogout);
     if (mobileLogoutBtn) mobileLogoutBtn.addEventListener('click', handleLogout);
@@ -291,11 +289,11 @@ document.addEventListener('DOMContentLoaded', async () => {
             const isPassword = editPassword.type === 'password';
             editPassword.type = isPassword ? 'text' : 'password';
             togglePasswordBtn.innerHTML = isPassword ? `
-                <svg class="w-4 h-4 text-brand-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" />
                 </svg>
             ` : `
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                 </svg>

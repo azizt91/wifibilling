@@ -561,31 +561,30 @@ document.addEventListener('DOMContentLoaded', () => {
     function switchTab(tab) {
         currentTab = tab;
 
-        // Reset semua tab
-        unpaidTab.classList.remove('active');
-        installmentTab.classList.remove('active');
-        paidTab.classList.remove('active');
+        // Reset semua tab (Stisla .selinggo-tab)
+        unpaidTab.classList.remove('active', 'is-active');
+        installmentTab.classList.remove('active', 'is-active');
+        paidTab.classList.remove('active', 'is-active');
 
-        // Aktifkan tab yang dipilih
         const desktopInvoiceBadge = document.getElementById('desktop-invoice-badge');
         const dFilterBtn = document.getElementById('desktop-filter-btn');
         const dCreateBtn = document.getElementById('desktop-create-invoice-btn');
 
         if (tab === 'unpaid') {
-            unpaidTab.classList.add('active');
-            if (addInvoiceBtn) addInvoiceBtn.style.display = 'flex';
+            unpaidTab.classList.add('active', 'is-active');
+            if (addInvoiceBtn) addInvoiceBtn.classList.remove('hidden');
             if (dCreateBtn) dCreateBtn.classList.remove('hidden');
             if (dFilterBtn) dFilterBtn.classList.add('hidden');
             if (desktopInvoiceBadge) desktopInvoiceBadge.textContent = `${unpaidData.length} Belum Bayar`;
         } else if (tab === 'installment') {
-            installmentTab.classList.add('active');
-            if (addInvoiceBtn) addInvoiceBtn.style.display = 'none';
+            installmentTab.classList.add('active', 'is-active');
+            if (addInvoiceBtn) addInvoiceBtn.classList.add('hidden');
             if (dCreateBtn) dCreateBtn.classList.add('hidden');
             if (dFilterBtn) dFilterBtn.classList.add('hidden');
             if (desktopInvoiceBadge) desktopInvoiceBadge.textContent = `${installmentData.length} Cicilan`;
         } else if (tab === 'paid') {
-            paidTab.classList.add('active');
-            if (addInvoiceBtn) addInvoiceBtn.style.display = 'none';
+            paidTab.classList.add('active', 'is-active');
+            if (addInvoiceBtn) addInvoiceBtn.classList.add('hidden');
             if (dCreateBtn) dCreateBtn.classList.add('hidden');
             if (dFilterBtn) dFilterBtn.classList.remove('hidden');
             if (desktopInvoiceBadge) desktopInvoiceBadge.textContent = `${filteredPaidData.length} Lunas`;
@@ -761,15 +760,35 @@ document.addEventListener('DOMContentLoaded', () => {
                     localStorage.setItem('whatsapp_settings', JSON.stringify(localWa));
                 } catch (e) {}
 
+                let tenantId = null;
+                const { data: { session } } = await supabase.auth.getSession();
+                if (session?.user?.id) {
+                    const { data: profileData } = await supabase
+                        .from('profiles')
+                        .select('tenant_id')
+                        .eq('id', session.user.id)
+                        .maybeSingle();
+                    if (profileData?.tenant_id) tenantId = profileData.tenant_id;
+                }
+
+                const payload = {
+                    setting_key: 'template_custom_message',
+                    setting_value: template,
+                    updated_at: new Date().toISOString()
+                };
+                if (tenantId) payload.tenant_id = tenantId;
+
                 const { error: upsertErr } = await supabase
                     .from('whatsapp_settings')
-                    .upsert({ setting_key: 'template_custom_message', setting_value: template }, { onConflict: 'setting_key' });
+                    .upsert(payload, { onConflict: tenantId ? 'tenant_id, setting_key' : 'setting_key' });
 
                 if (upsertErr) {
-                    await supabase
+                    let updateQuery = supabase
                         .from('whatsapp_settings')
                         .update({ setting_value: template, updated_at: new Date().toISOString() })
                         .eq('setting_key', 'template_custom_message');
+                    if (tenantId) updateQuery = updateQuery.eq('tenant_id', tenantId);
+                    await updateQuery;
                 }
             } catch (e) {
                 console.error('Failed to save template', e);
@@ -806,96 +825,97 @@ document.addEventListener('DOMContentLoaded', () => {
             let skipped = 0;
             let errors = [];
 
-            for (let i = 0; i < batchIds.length; i++) {
-                const id = batchIds[i];
-                const invoice = unpaidData.find(item => item.id === id);
+            try {
+                for (let i = 0; i < batchIds.length; i++) {
+                    const id = batchIds[i];
+                    const invoice = unpaidData.find(item => item.id === id);
 
-                if (!invoice || !invoice.profiles || !invoice.profiles.whatsapp_number) {
-                    skipped++;
-                    continue;
-                }
-
-                showPaymentLoading(`[${i + 1}/${batchIds.length}] Mengirim WhatsApp ke ${invoice.profiles.full_name}...`);
-
-                // Ambil email pelanggan
-                let customerEmail = '-';
-                try {
-                    const { data: email } = await supabase.rpc('get_user_email', {
-                        user_id: invoice.customer_id || invoice.profiles.id
-                    });
-                    if (email) customerEmail = email;
-                } catch (err) {
-                    console.error("Gagal mengambil email pelanggan:", err);
-                }
-
-                const formatter = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 });
-                let target = String(invoice.profiles.whatsapp_number).replace(/[^0-9]/g, '');
-                if (target.startsWith('0')) target = '62' + target.substring(1);
-
-                const message = template
-                    .replace(/{nama_pelanggan}/g, invoice.profiles.full_name)
-                    .replace(/{idpl}/g, invoice.profiles.idpl)
-                    .replace(/{periode}/g, invoice.invoice_period)
-                    .replace(/{total_tagihan}/g, formatter.format(invoice.amount))
-                    .replace(/{jumlah_dibayar}/g, formatter.format(invoice.amount_paid || 0))
-                    .replace(/{sisa_tagihan}/g, formatter.format(Math.max(0, invoice.amount - (invoice.amount_paid || 0))))
-                    .replace(/{metode_pembayaran}/g, invoice.payment_method || '-')
-                    .replace(/{app_url}/g, appUrl)
-                    .replace(/{email_pelanggan}/g, customerEmail)
-                    .replace(/{pesan_custom}/g, '');
-
-                try {
-                    // Pakai invokeWhatsappFunction jika ada atau fallback panggil supabase invoke
-                    const { data, error } = await supabase.functions.invoke('send-whatsapp-notification', {
-                        body: { target, message },
-                    });
-
-                    if (error || (data && data.success === false)) {
-                        errors.push(`${invoice.profiles.full_name}: ${error?.message || data?.message}`);
+                    if (!invoice || !invoice.profiles || !invoice.profiles.whatsapp_number) {
                         skipped++;
-                    } else {
-                        sent++;
-                        // update broadcast count in database
-                        let newCount = (invoice.broadcast_count || 0) + 1;
-                        await supabase.from('invoices').update({ broadcast_count: newCount }).eq('id', id);
-
-                        // update local state
-                        invoice.broadcast_count = newCount;
-
-                        // update UI
-                        const cell = document.getElementById(`broadcast-cell-${id}`);
-                        if (cell) {
-                            if (newCount >= 1) {
-                                const icon1 = cell.querySelector('.broadcast-icon-1');
-                                if (icon1) { icon1.classList.remove('text-gray-400'); icon1.classList.add('text-green-500'); icon1.title = 'Broadcast ke-1: Sudah dikirim'; }
-                            }
-                            if (newCount >= 2) {
-                                const icon2 = cell.querySelector('.broadcast-icon-2');
-                                if (icon2) { icon2.classList.remove('text-gray-400'); icon2.classList.add('text-green-500'); icon2.title = 'Broadcast ke-2: Sudah dikirim'; }
-                            }
-                        }
-
-                        // Uncheck the checkbox
-                        const cb = document.querySelector(`.broadcast-checkbox[value="${id}"]`);
-                        if (cb) cb.checked = false;
+                        continue;
                     }
-                } catch (err) {
-                    errors.push(`${invoice.profiles.full_name}: Error internal`);
-                    skipped++;
-                }
 
-                // Jeda cerdas anti-banned per pengiriman
-                if (i < batchIds.length - 1) {
-                    const delayMs = calculateBroadcastDelay(delayMode, customDelaySec);
-                    const delaySec = (delayMs / 1000).toFixed(1);
-                    showPaymentLoading(`[${i + 1}/${batchIds.length}] Terkirim ke ${invoice.profiles.full_name}.
-Menunggu jeda aman ${delaySec} detik sebelum nomor berikutnya...`);
-                    await new Promise(r => setTimeout(r, delayMs));
+                    showPaymentLoading(`[${i + 1}/${batchIds.length}] Mengirim WhatsApp ke ${invoice.profiles.full_name}...`);
+
+                    // Ambil email pelanggan
+                    let customerEmail = '-';
+                    try {
+                        const { data: email } = await supabase.rpc('get_user_email', {
+                            user_id: invoice.customer_id || invoice.profiles.id
+                        });
+                        if (email) customerEmail = email;
+                    } catch (err) {
+                        console.error("Gagal mengambil email pelanggan:", err);
+                    }
+
+                    const formatter = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 });
+                    let target = String(invoice.profiles.whatsapp_number).replace(/[^0-9]/g, '');
+                    if (target.startsWith('0')) target = '62' + target.substring(1);
+
+                    const message = template
+                        .replace(/{nama_pelanggan}/g, invoice.profiles.full_name)
+                        .replace(/{idpl}/g, invoice.profiles.idpl)
+                        .replace(/{periode}/g, invoice.invoice_period)
+                        .replace(/{total_tagihan}/g, formatter.format(invoice.amount))
+                        .replace(/{jumlah_dibayar}/g, formatter.format(invoice.amount_paid || 0))
+                        .replace(/{sisa_tagihan}/g, formatter.format(Math.max(0, invoice.amount - (invoice.amount_paid || 0))))
+                        .replace(/{metode_pembayaran}/g, invoice.payment_method || '-')
+                        .replace(/{app_url}/g, appUrl)
+                        .replace(/{email_pelanggan}/g, customerEmail)
+                        .replace(/{pesan_custom}/g, '');
+
+                    try {
+                        // Pakai invokeWhatsappFunction jika ada atau fallback panggil supabase invoke
+                        const { data, error } = await supabase.functions.invoke('send-whatsapp-notification', {
+                            body: { target, message },
+                        });
+
+                        if (error || (data && data.success === false)) {
+                            errors.push(`${invoice.profiles.full_name}: ${error?.message || data?.message}`);
+                            skipped++;
+                        } else {
+                            sent++;
+                            // update broadcast count in database
+                            let newCount = (invoice.broadcast_count || 0) + 1;
+                            await supabase.from('invoices').update({ broadcast_count: newCount }).eq('id', id);
+
+                            // update local state
+                            invoice.broadcast_count = newCount;
+
+                            // update UI
+                            const cell = document.getElementById(`broadcast-cell-${id}`);
+                            if (cell) {
+                                if (newCount >= 1) {
+                                    const icon1 = cell.querySelector('.broadcast-icon-1');
+                                    if (icon1) { icon1.classList.remove('text-gray-400'); icon1.classList.add('text-green-500'); icon1.title = 'Broadcast ke-1: Sudah dikirim'; }
+                                }
+                                if (newCount >= 2) {
+                                    const icon2 = cell.querySelector('.broadcast-icon-2');
+                                    if (icon2) { icon2.classList.remove('text-gray-400'); icon2.classList.add('text-green-500'); icon2.title = 'Broadcast ke-2: Sudah dikirim'; }
+                                }
+                            }
+
+                            // Uncheck the checkbox
+                            const cb = document.querySelector(`.broadcast-checkbox[value="${id}"]`);
+                            if (cb) cb.checked = false;
+                        }
+                    } catch (err) {
+                        errors.push(`${invoice.profiles.full_name}: Error internal`);
+                        skipped++;
+                    }
+
+                    // Jeda cerdas anti-banned per pengiriman
+                    if (i < batchIds.length - 1) {
+                        const delayMs = calculateBroadcastDelay(delayMode, customDelaySec);
+                        const delaySec = (delayMs / 1000).toFixed(1);
+                        showPaymentLoading(`[${i + 1}/${batchIds.length}] Terkirim ke ${invoice.profiles.full_name}.\nMenunggu jeda aman ${delaySec} detik sebelum nomor berikutnya...`);
+                        await new Promise(r => setTimeout(r, delayMs));
+                    }
                 }
+            } finally {
+                hidePaymentLoading();
+                updateBroadcastActions();
             }
-
-            hidePaymentLoading();
-            updateBroadcastActions();
 
             let resultMsg = `Terkirim: ${sent}, Dilewati: ${skipped}`;
             if (errors.length > 0) {
@@ -955,10 +975,12 @@ Menunggu jeda aman ${delaySec} detik sebelum nomor berikutnya...`);
             }
 
             invoiceList.innerHTML = `
-                <div class="col-span-full flex flex-col items-center justify-center py-12 px-4 bg-white rounded-2xl border border-slate-200/80 shadow-xs">
-                    <img src="assets/no_data.svg" alt="No Data" class="w-48 h-48 mb-4 opacity-80">
-                    <p class="text-center text-slate-700 text-base font-bold">${message}</p>
-                    <p class="text-center text-slate-400 text-xs mt-1">${submessage}</p>
+                <div class="selinggo-empty">
+                    <span class="icon-box icon-box--neutral icon-box--lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.5" d="M3 10c0-3.771 0-5.657 1.172-6.828S7.229 2 11 2h2c3.771 0 5.657 0 6.828 1.172S21 6.229 21 10v4c0 3.771 0 5.657-1.172 6.828S16.771 22 13 22h-2c-3.771 0-5.657 0-6.828-1.172S3 17.771 3 14z"/></svg>
+                    </span>
+                    <h3 class="selinggo-empty__title">${message}</h3>
+                    <p class="selinggo-empty__desc">${submessage}</p>
                 </div>
             `;
             return;
@@ -970,146 +992,156 @@ Menunggu jeda aman ${delaySec} detik sebelum nomor berikutnya...`);
             minimumFractionDigits: 0
         });
 
+        const waSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.885 3.488"/></svg>`;
+        const trashSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>`;
+        const printSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z"/></svg>`;
+        const revertSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 010 10H9M3 10l4-4M3 10l4 4"/></svg>`;
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'table-responsive';
+
+        if (currentTab === 'unpaid') {
+            wrapper.innerHTML = `
+                <table class="table table--hover table--align-middle">
+                    <thead class="table__head--alt">
+                        <tr>
+                            <th scope="col" style="width: 2.5rem;"></th>
+                            <th scope="col">Pelanggan</th>
+                            <th scope="col">Periode</th>
+                            <th scope="col" class="text-end">Nominal</th>
+                            <th scope="col">WA</th>
+                            <th scope="col" class="text-end">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="invoice-tbody"></tbody>
+                </table>
+            `;
+        } else if (currentTab === 'installment') {
+            wrapper.innerHTML = `
+                <table class="table table--hover table--align-middle">
+                    <thead class="table__head--alt">
+                        <tr>
+                            <th scope="col">Pelanggan</th>
+                            <th scope="col">Periode</th>
+                            <th scope="col">Progres Cicilan</th>
+                            <th scope="col" class="text-end">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="invoice-tbody"></tbody>
+                </table>
+            `;
+        } else {
+            wrapper.innerHTML = `
+                <table class="table table--hover table--align-middle">
+                    <thead class="table__head--alt">
+                        <tr>
+                            <th scope="col">Tanggal Bayar</th>
+                            <th scope="col">Pelanggan</th>
+                            <th scope="col">Periode</th>
+                            <th scope="col">Metode</th>
+                            <th scope="col" class="text-end">Nominal</th>
+                            <th scope="col" class="text-end">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="invoice-tbody"></tbody>
+                </table>
+            `;
+        }
+
+        invoiceList.appendChild(wrapper);
+        const tbody = wrapper.querySelector('#invoice-tbody');
+
         filteredData.forEach(item => {
             const period = item.invoice_period || 'Periode tidak tersedia';
             const customerName = item.profiles?.full_name || 'Nama tidak tersedia';
             const invoiceId = item.id;
-            const pillClasses = getMonthPillClass(period);
-            const invoiceDiv = document.createElement('div');
-            invoiceDiv.id = `invoice-item-${invoiceId}`;
-            invoiceDiv.className = 'group flex items-center gap-3.5 bg-white p-3.5 sm:p-4 rounded-xl md:rounded-2xl border border-slate-200/80 hover:border-brand-300 hover:shadow-md transition-all duration-150 justify-between';
+            const row = document.createElement('tr');
+            row.id = `invoice-item-${invoiceId}`;
 
             if (currentTab === 'unpaid') {
                 const broadcastCount = item.broadcast_count || 0;
-                const icon1Class = broadcastCount >= 1 ? 'text-green-500' : 'text-gray-400';
-                const icon1Title = broadcastCount >= 1 ? 'Broadcast ke-1: Sudah dikirim' : 'Broadcast ke-1: Belum dikirim';
-                const icon2Class = broadcastCount >= 2 ? 'text-green-500' : 'text-gray-400';
-                const icon2Title = broadcastCount >= 2 ? 'Broadcast ke-2: Sudah dikirim' : 'Broadcast ke-2: Belum dikirim';
-
+                const icon1Color = broadcastCount >= 1 ? 'var(--color-success)' : 'var(--color-muted-foreground)';
+                const icon2Color = broadcastCount >= 2 ? 'var(--color-success)' : 'var(--color-muted-foreground)';
                 const hasValidWhatsapp = item.profiles?.whatsapp_number && String(item.profiles.whatsapp_number).replace(/[^0-9]/g, '').length >= 10;
-                const checkboxHtml = `<input type="checkbox" class="broadcast-checkbox w-4 h-4 rounded border-gray-300 text-green-500 focus:ring-green-500" value="${invoiceId}">`;
 
-                const waButtonHtml = hasValidWhatsapp ?
-                    `<button class="whatsapp-btn flex items-center justify-center w-7 h-7 bg-green-500 hover:bg-green-600 rounded-lg transition-colors" title="Kirim WhatsApp" data-invoice-id="${invoiceId}">
-                        <svg class="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.885 3.488" /></svg>
-                    </button>` : '';
+                const waButtonHtml = hasValidWhatsapp
+                    ? `<button type="button" class="whatsapp-btn button button--soft button--success button--icon-only button--sm" title="Kirim WhatsApp" data-invoice-id="${invoiceId}">${waSvg}</button>`
+                    : '';
 
-                invoiceDiv.innerHTML = `
-                    <div class="flex items-center gap-3">
-                        ${checkboxHtml}
-                        <div class="flex flex-col justify-center gap-1">
-                            <p class="text-[#110e1b] text-base font-medium leading-normal">${customerName}</p>
-                            <span class="${pillClasses.bg} ${pillClasses.text} text-xs font-medium w-fit px-2.5 py-0.5 rounded-full">
-                                ${period}
-                            </span>
+                row.innerHTML = `
+                    <td><input type="checkbox" class="broadcast-checkbox checkbox" value="${invoiceId}" /></td>
+                    <td>
+                        <div class="font-medium">${customerName}</div>
+                        <div class="text-xs text-muted-foreground">${item.profiles?.idpl || ''}</div>
+                    </td>
+                    <td><span class="badge badge--soft badge--primary">${period}</span></td>
+                    <td class="text-end font-semibold selinggo-num">${formatter.format(item.amount || 0)}</td>
+                    <td>
+                        <div class="flex items-center gap-1 broadcast-indicators" id="broadcast-cell-${invoiceId}">
+                            <span class="broadcast-icon-1" style="color: ${icon1Color}; opacity: ${broadcastCount >= 1 ? '1' : '0.35'};" title="Broadcast ke-1">${waSvg}</span>
+                            <span class="broadcast-icon-2" style="color: ${icon2Color}; opacity: ${broadcastCount >= 2 ? '1' : '0.35'};" title="Broadcast ke-2">${waSvg}</span>
                         </div>
-                    </div>
-                    <div class="shrink-0 flex gap-1.5 items-center">
-                        <div class="flex gap-1 mr-1 broadcast-indicators" id="broadcast-cell-${invoiceId}">
-                            <svg class="w-4 h-4 ${icon1Class} broadcast-icon-1" title="${icon1Title}" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.885 3.488" /></svg>
-                            <svg class="w-4 h-4 ${icon2Class} broadcast-icon-2" title="${icon2Title}" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.885 3.488" /></svg>
+                    </td>
+                    <td class="text-end">
+                        <div class="flex items-center justify-end gap-1 flex-wrap">
+                            ${waButtonHtml}
+                            <button type="button" class="installment-btn button button--soft button--info button--sm" title="Bayar Cicilan" data-invoice-id="${invoiceId}" data-remaining-amount="${item.amount}" data-customer-name="${customerName}">Cicil</button>
+                            <button type="button" class="mark-paid-btn button button--primary button--sm" data-invoice-id="${invoiceId}">Lunas</button>
+                            <button type="button" class="delete-invoice-btn button button--soft button--danger button--icon-only button--sm" title="Hapus Tagihan" data-invoice-id="${invoiceId}" data-customer-name="${customerName}" data-period="${period}" data-amount="${item.amount}">${trashSvg}</button>
                         </div>
-                        ${waButtonHtml}
-                        <button class="mark-paid-btn flex min-w-[60px] max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-7 px-3 bg-[#eae8f3] hover:bg-[#dedae9] text-[#110e1b] text-xs font-medium leading-normal w-fit transition-colors" data-invoice-id="${invoiceId}" title="Bayar Lunas Langsung">
-                            <span class="truncate">LUNAS</span>
-                        </button>
-                        <div class="relative action-menu-container">
-                            <button class="action-menu-btn flex items-center justify-center w-7 h-7 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-colors" data-invoice-id="${invoiceId}" title="Opsi Tagihan">
-                                <svg class="w-4 h-4 pointer-events-none" fill="currentColor" viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
-                            </button>
-                            <div class="action-menu-dropdown hidden absolute right-0 top-8 z-30 w-36 bg-white rounded-lg shadow-xl border border-gray-200 py-1 text-xs">
-                                <button class="installment-btn w-full text-left px-3 py-2 text-gray-700 hover:bg-blue-50 hover:text-blue-600 flex items-center gap-2 transition-colors" data-invoice-id="${invoiceId}" data-remaining-amount="${item.amount}" data-customer-name="${customerName}">
-                                    <svg class="w-3.5 h-3.5 text-blue-500 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
-                                    Bayar Cicilan
-                                </button>
-                                <button class="delete-invoice-btn w-full text-left px-3 py-2 text-red-600 hover:bg-red-50 flex items-center gap-2 border-t border-gray-100 transition-colors" data-invoice-id="${invoiceId}" data-customer-name="${customerName}" data-period="${period}" data-amount="${item.amount}">
-                                    <svg class="w-3.5 h-3.5 text-red-500 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                                    Hapus Tagihan
-                                </button>
-                            </div>
-                        </div>
-                    </div>
+                    </td>
                 `;
             } else if (currentTab === 'installment') {
-                const progressPercentage = ((item.amount_paid || 0) / (item.total_due || 1)) * 100;
-
-                invoiceDiv.innerHTML = `
-                    <div class="flex flex-col justify-center flex-1 gap-1">
-                        <p class="text-[#110e1b] text-base font-medium leading-normal">${customerName}</p>
-                        <span class="${pillClasses.bg} ${pillClasses.text} text-xs font-medium w-fit px-2.5 py-0.5 rounded-full">
-                            ${period}
-                        </span>
-                        <div class="mt-2">
-                            <div class="flex justify-between text-xs mb-1">
-                                <span class="text-orange-600 font-medium">Terbayar: ${formatter.format(item.amount_paid || 0)}</span>
-                                <span class="text-red-600 font-medium">Sisa: ${formatter.format(item.amount || 0)}</span>
-                            </div>
-                            <div class="w-full bg-gray-200 rounded-full h-2">
-                                <div class="bg-orange-500 h-2 rounded-full transition-all duration-300" style="width: ${progressPercentage}%"></div>
-                            </div>
-                            <p class="text-xs text-gray-600 mt-1">Total: ${formatter.format(item.total_due || 0)}</p>
+                const progressPercentage = Math.min(100, Math.round(((item.amount_paid || 0) / (item.total_due || 1)) * 100));
+                row.innerHTML = `
+                    <td>
+                        <div class="font-medium">${customerName}</div>
+                        <div class="text-xs text-muted-foreground">${item.profiles?.idpl || ''}</div>
+                    </td>
+                    <td><span class="badge badge--soft badge--warning">${period}</span></td>
+                    <td style="min-width: 14rem;">
+                        <div class="flex justify-between text-xs mb-1">
+                            <span style="color: var(--color-warning);">Terbayar: ${formatter.format(item.amount_paid || 0)}</span>
+                            <span style="color: var(--color-danger);">Sisa: ${formatter.format(item.amount || 0)}</span>
                         </div>
-                    </div>
-                    <div class="shrink-0 flex gap-1.5 ml-2">
-                        <button class="whatsapp-btn flex items-center justify-center w-7 h-7 bg-green-500 hover:bg-green-600 rounded-lg transition-colors" title="Kirim WhatsApp" data-invoice-id="${invoiceId}">
-                            <svg class="w-3.5 h-3.5 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893A11.821 11.821 0 0020.885 3.488" /></svg>
-                        </button>
-                        <button class="installment-btn flex items-center justify-center h-7 px-2 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-xs transition-colors" title="Bayar Cicilan Lagi" data-invoice-id="${invoiceId}" data-remaining-amount="${item.amount}" data-customer-name="${customerName}">
-                            Cicil
-                        </button>
-                        <button class="mark-paid-btn flex min-w-[50px] max-w-[480px] cursor-pointer items-center justify-center overflow-hidden rounded-lg h-7 px-2.5 bg-green-500 hover:bg-green-600 text-white text-xs font-medium leading-normal w-fit" data-invoice-id="${invoiceId}">
-                            <span class="truncate">Lunas</span>
-                        </button>
-                    </div>
+                        <div class="meter meter--block">
+                            <div class="meter__track">
+                                <span class="meter__bar meter__bar--warning" style="width: ${progressPercentage}%;"></span>
+                            </div>
+                        </div>
+                        <div class="text-xs text-muted-foreground mt-1">Total: ${formatter.format(item.total_due || 0)} (${progressPercentage}%)</div>
+                    </td>
+                    <td class="text-end">
+                        <div class="flex items-center justify-end gap-1 flex-wrap">
+                            <button type="button" class="whatsapp-btn button button--soft button--success button--icon-only button--sm" title="Kirim WhatsApp" data-invoice-id="${invoiceId}">${waSvg}</button>
+                            <button type="button" class="installment-btn button button--soft button--warning button--sm" title="Bayar Cicilan Lagi" data-invoice-id="${invoiceId}" data-remaining-amount="${item.amount}" data-customer-name="${customerName}">Cicil</button>
+                            <button type="button" class="mark-paid-btn button button--soft button--success button--sm" data-invoice-id="${invoiceId}">Lunas</button>
+                        </div>
+                    </td>
                 `;
-            } else { // Tab 'paid'
-                // Siapkan variabel untuk tanggal pembayaran
-                let paymentDateHtml = '<div class="w-12 shrink-0"></div>'; // Placeholder jika tanggal tidak ada
-
-                // Cek apakah ada data paid_at
-                if (item.paid_at) {
-                    const paidDate = new Date(item.paid_at);
-                    const day = paidDate.getDate().toString().padStart(2, '0');
-                    const month = paidDate.toLocaleString('id-ID', { month: 'short' });
-                    const year = paidDate.getFullYear();
-
-                    paymentDateHtml = `
-            <div class="flex flex-col items-center justify-center w-12 shrink-0 text-center">
-                <p class="text-lg font-bold text-gray-800">${day}</p>
-                <p class="text-xs text-gray-500">${month}</p>
-                <p class="text-xs text-gray-500">${year}</p>
-            </div>
-        `;
-                }
-
-                // Gabungkan semua bagian menjadi satu
-                invoiceDiv.innerHTML = `
-        ${paymentDateHtml}
-        <div class="flex flex-col justify-center gap-1 flex-1 cursor-pointer" data-invoice-id="${invoiceId}" data-click-type="detail">
-            <p class="text-[#110e1b] text-base font-medium leading-normal">${customerName}</p>
-            <span class="${pillClasses.bg} ${pillClasses.text} text-xs font-medium w-fit px-2.5 py-0.5 rounded-full">
-                ${period}
-            </span>
-        </div>
-        <div class="shrink-0 flex items-center gap-1.5">
-            <div class="flex flex-col items-end cursor-pointer" data-invoice-id="${invoiceId}" data-click-type="detail">
-                <p class="text-green-600 text-sm font-bold leading-normal">LUNAS</p>
-                <p class="text-gray-500 text-xs font-medium leading-normal">${item.payment_method || 'Tidak diketahui'}</p>
-            </div>
-            <button class="print-receipt-btn flex items-center justify-center w-7 h-7 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors" data-invoice-id="${invoiceId}" title="Cetak Struk Pembayaran">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18px" height="18px" fill="currentColor" viewBox="0 0 256 256">
-                    <path d="M216,80H184V40a16,16,0,0,0-16-16H88A16,16,0,0,0,72,40V80H40A24,24,0,0,0,16,104v80a24,24,0,0,0,24,24H72v24a16,16,0,0,0,16,16h80a16,16,0,0,0,16-16V208h32a24,24,0,0,0,24-24V104A24,24,0,0,0,216,80ZM88,40h80V80H88ZM168,232H88V184h80Zm48-48a8,8,0,0,1-8,8H184V176a8,8,0,0,0-8-8H80a8,8,0,0,0-8,8v16H40a8,8,0,0,1-8-8V104a8,8,0,0,1,8-8H216a8,8,0,0,1,8,8ZM184,124a12,12,0,1,1-12-12A12,12,0,0,1,184,124Z"></path>
-                </svg>
-            </button>
-            <button class="revert-paid-btn flex items-center justify-center w-7 h-7 text-orange-500 hover:bg-orange-50 rounded-lg transition-colors" data-invoice-id="${invoiceId}" title="Batalkan Pembayaran">
-                <svg xmlns="http://www.w3.org/2000/svg" width="18px" height="18px" fill="currentColor" viewBox="0 0 256 256">
-                    <path d="M224,128a96,96,0,0,1-94.71,96H128A95.38,95.38,0,0,1,62.1,197.8a8,8,0,0,1,11-11.63A80,80,0,1,0,71.43,71.39a3.07,3.07,0,0,1-.26.25L60.63,81.29l17,17A8,8,0,0,1,72,112H24a8,8,0,0,1-8-8V56A8,8,0,0,1,29.66,50.3L49.31,70,59.78,59.43a96,96,0,0,1,164.2,68.5A8,8,0,0,1,224,128Z"></path>
-                </svg>
-            </button>
-        </div>
-    `;
+            } else {
+                const paidDateStr = item.paid_at
+                    ? new Date(item.paid_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
+                    : '-';
+                const paidAmount = item.total_due || item.amount_paid || item.amount || 0;
+                row.innerHTML = `
+                    <td class="text-xs text-muted-foreground selinggo-num cursor-pointer" data-invoice-id="${invoiceId}" data-click-type="detail">${paidDateStr}</td>
+                    <td class="cursor-pointer" data-invoice-id="${invoiceId}" data-click-type="detail">
+                        <div class="font-medium">${customerName}</div>
+                        <div class="text-xs text-muted-foreground">${item.profiles?.idpl || ''}</div>
+                    </td>
+                    <td class="cursor-pointer" data-invoice-id="${invoiceId}" data-click-type="detail"><span class="badge badge--soft badge--success">${period}</span></td>
+                    <td class="cursor-pointer" data-invoice-id="${invoiceId}" data-click-type="detail"><span class="badge badge--soft badge--neutral">${item.payment_method || '-'}</span></td>
+                    <td class="text-end font-semibold selinggo-num cursor-pointer" style="color: var(--color-success);" data-invoice-id="${invoiceId}" data-click-type="detail">${formatter.format(paidAmount)}</td>
+                    <td class="text-end">
+                        <div class="flex items-center justify-end gap-1">
+                            <button type="button" class="print-receipt-btn button button--soft button--primary button--icon-only button--sm" data-invoice-id="${invoiceId}" title="Cetak Struk Pembayaran">${printSvg}</button>
+                            <button type="button" class="revert-paid-btn button button--soft button--warning button--icon-only button--sm" data-invoice-id="${invoiceId}" title="Batalkan Pembayaran">${revertSvg}</button>
+                        </div>
+                    </td>
+                `;
             }
-            invoiceList.appendChild(invoiceDiv);
+            tbody.appendChild(row);
         });
     }
 
@@ -1587,29 +1619,22 @@ Menunggu jeda aman ${delaySec} detik sebelum nomor berikutnya...`);
     }
 
     function showLoading() {
-        invoiceList.innerHTML = '';
-        for (let i = 0; i < 10; i++) {
-            const skeletonItem = document.createElement('div');
-            skeletonItem.className = 'skeleton-item flex items-center gap-4 bg-[#f9f8fb] px-4 min-h-[72px] py-2 justify-between border-b border-gray-200';
-            skeletonItem.innerHTML = `
-                <div class="flex flex-col justify-center flex-1 gap-2">
-                    <div class="skeleton-line h-4 bg-gray-300 rounded w-3/4"></div>
-                    <div class="skeleton-line h-3 bg-gray-300 rounded w-1/2"></div>
-                </div>
-                <div class="shrink-0 flex gap-2">
-                    <div class="skeleton-button w-8 h-8 bg-gray-300 rounded-lg"></div>
-                    <div class="skeleton-button w-12 h-8 bg-gray-300 rounded-lg"></div>
-                    <div class="skeleton-button w-20 h-8 bg-gray-300 rounded-lg"></div>
-                </div>
-            `;
-            invoiceList.appendChild(skeletonItem);
-        }
-        if (!document.getElementById('skeleton-styles')) {
-            const style = document.createElement('style');
-            style.id = 'skeleton-styles';
-            style.textContent = `@keyframes skeleton-loading { 0% { background-position: -200px 0; } 100% { background-position: calc(200px + 100%) 0; } } .skeleton-line, .skeleton-button { background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%); background-size: 200px 100%; animation: skeleton-loading 1.5s infinite; } .skeleton-item { pointer-events: none; }`;
-            document.head.appendChild(style);
-        }
+        invoiceList.innerHTML = `
+            <div class="p-4 flex flex-col gap-3">
+                ${Array(5).fill('').map(() => `
+                    <div class="skeleton-item flex items-center justify-between gap-4 py-2">
+                        <div class="flex-1 flex flex-col gap-2">
+                            <div class="selinggo-skeleton" style="width: 42%; height: 0.9rem;"></div>
+                            <div class="selinggo-skeleton" style="width: 24%; height: 0.7rem;"></div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <div class="selinggo-skeleton" style="width: 4.5rem; height: 1.75rem;"></div>
+                            <div class="selinggo-skeleton" style="width: 4rem; height: 1.75rem;"></div>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        `;
     }
 
     function hideLoading() {
@@ -1618,22 +1643,28 @@ Menunggu jeda aman ${delaySec} detik sebelum nomor berikutnya...`);
     }
 
     function showPaymentLoading(text = 'Memproses...') {
-        const loadingOverlay = document.createElement('div');
-        loadingOverlay.id = 'payment-loading-overlay';
-        loadingOverlay.style.cssText = `position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.5); display: flex; justify-content: center; align-items: center; z-index: 1000;`;
-        loadingOverlay.innerHTML = `<div style="background: white; padding: 20px; border-radius: 8px; text-align: center; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);"><div class="loading-spinner" style="border: 4px solid #f3f3f3; border-top: 4px solid #683fe4; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 0 auto 10px;"></div><div>${text}</div></div>`;
-        if (!document.getElementById('payment-loading-styles')) {
-            const style = document.createElement('style');
-            style.id = 'payment-loading-styles';
-            style.textContent = `@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`;
-            document.head.appendChild(style);
+        let loadingOverlay = document.getElementById('payment-loading-overlay');
+        if (!loadingOverlay) {
+            loadingOverlay = document.createElement('div');
+            loadingOverlay.id = 'payment-loading-overlay';
+            loadingOverlay.className = 'selinggo-modal-backdrop';
+            loadingOverlay.innerHTML = `
+                <div class="card" style="min-width: 17rem; max-width: 26rem;">
+                    <div class="card__body flex flex-col items-center text-center gap-3 py-6 px-5">
+                        <div class="selinggo-spinner"></div>
+                        <div id="payment-loading-text" class="text-sm font-medium" style="white-space: pre-line;"></div>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(loadingOverlay);
         }
-        document.body.appendChild(loadingOverlay);
+        const textEl = loadingOverlay.querySelector('#payment-loading-text');
+        if (textEl) textEl.textContent = text;
+        loadingOverlay.classList.remove('hidden');
     }
 
     function hidePaymentLoading() {
-        const loadingOverlay = document.getElementById('payment-loading-overlay');
-        if (loadingOverlay) loadingOverlay.remove();
+        document.querySelectorAll('#payment-loading-overlay').forEach((el) => el.remove());
     }
 
     function showSuccessNotification(message) {
@@ -1645,209 +1676,123 @@ Menunggu jeda aman ${delaySec} detik sebelum nomor berikutnya...`);
     }
 
     function showInstallmentModal(invoiceData) {
-        // Hapus modal yang sudah ada jika ada
         const existingModal = document.getElementById('installment-modal');
         if (existingModal) existingModal.remove();
 
-        const formatter = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' });
+        const formatter = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 });
 
         const modal = document.createElement('div');
         modal.id = 'installment-modal';
-        modal.style.cssText = `
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
-            background-color: rgba(0, 0, 0, 0.5); display: flex; 
-            justify-content: center; align-items: center; z-index: 1001;
-        `;
+        modal.className = 'selinggo-modal-backdrop';
 
         modal.innerHTML = `
-            <div class="bg-white rounded-lg p-6 w-full max-w-md mx-4 shadow-xl">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-lg font-semibold text-gray-800">Pembayaran Cicilan</h3>
-                    <button id="close-installment-modal" class="text-gray-500 hover:text-gray-700 text-xl">&times;</button>
+            <div class="selinggo-modal">
+                <div class="selinggo-modal__header">
+                    <h3 class="selinggo-modal__title">Pembayaran Cicilan</h3>
+                    <button type="button" id="close-installment-modal" class="button button--ghost button--neutral button--icon-only button--sm" aria-label="Tutup">&times;</button>
                 </div>
-                
-                <div class="space-y-3 mb-4">
-                    <div class="flex justify-between">
-                        <span class="text-gray-600">Pelanggan:</span>
-                        <span class="font-medium">${invoiceData.customerName}</span>
+                <div class="selinggo-modal__body">
+                    <div class="selinggo-surface-box flex flex-col gap-2 text-sm">
+                        <div class="flex justify-between"><span class="text-muted-foreground">Pelanggan</span><strong>${invoiceData.customerName}</strong></div>
+                        <div class="flex justify-between"><span class="text-muted-foreground">Periode</span><strong>${invoiceData.invoicePeriod}</strong></div>
+                        <div class="flex justify-between"><span class="text-muted-foreground">Total Tagihan</span><strong class="selinggo-num">${formatter.format(invoiceData.totalDue)}</strong></div>
+                        <div class="flex justify-between"><span class="text-muted-foreground">Sudah Dibayar</span><strong class="selinggo-num" style="color: var(--color-success);">${formatter.format(invoiceData.amountPaid)}</strong></div>
+                        <hr class="selinggo-divider" />
+                        <div class="flex justify-between"><strong>Sisa Tagihan</strong><strong class="selinggo-num" style="color: var(--color-danger);">${formatter.format(invoiceData.remainingAmount)}</strong></div>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-600">Periode:</span>
-                        <span class="font-medium">${invoiceData.invoicePeriod}</span>
+
+                    <div class="field">
+                        <label for="payment-amount" class="field__label">Jumlah Bayar (Rp)</label>
+                        <input type="number" id="payment-amount" class="input" placeholder="Masukkan jumlah" min="1" max="${invoiceData.remainingAmount}" />
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-600">Total Tagihan:</span>
-                        <span class="font-medium">${formatter.format(invoiceData.totalDue)}</span>
-                    </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-600">Sudah Dibayar:</span>
-                        <span class="font-medium text-green-600">${formatter.format(invoiceData.amountPaid)}</span>
-                    </div>
-                    <div class="flex justify-between border-t pt-2">
-                        <span class="text-gray-800 font-semibold">Sisa Tagihan:</span>
-                        <span class="font-bold text-red-600">${formatter.format(invoiceData.remainingAmount)}</span>
-                    </div>
-                </div>
-                
-                <div class="space-y-4">
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Jumlah Bayar:</label>
-                        <input type="number" id="payment-amount" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" 
-                               placeholder="Masukkan jumlah" min="1" max="${invoiceData.remainingAmount}">
-                    </div>
-                    
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Metode Pembayaran:</label>
-                        <select id="payment-method" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <div class="field">
+                        <label for="payment-method" class="field__label">Metode Pembayaran</label>
+                        <select id="payment-method" class="select">
                             <option value="cash">Tunai</option>
                             <option value="transfer">Transfer Bank</option>
                             <option value="ewallet">E-Wallet</option>
-                            <option value="qris">QRIS</option> </select>
+                            <option value="qris">QRIS</option>
                         </select>
                     </div>
-                    
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Catatan (Opsional):</label>
-                        <textarea id="payment-note" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" 
-                                  rows="2" placeholder="Catatan pembayaran..."></textarea>
+                    <div class="field">
+                        <label for="payment-note" class="field__label">Catatan (Opsional)</label>
+                        <textarea id="payment-note" class="textarea" rows="2" placeholder="Catatan pembayaran..."></textarea>
                     </div>
                 </div>
-                
-                <div class="flex gap-3 mt-6">
-                    <button id="cancel-payment" class="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 transition-colors">
-                        Batal
-                    </button>
-                    <button id="process-payment" class="flex-1 px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors">
-                        Proses Pembayaran
-                    </button>
+                <div class="selinggo-modal__footer">
+                    <button type="button" id="cancel-payment" class="button button--outline button--neutral">Batal</button>
+                    <button type="button" id="process-payment" class="button button--primary">Proses Pembayaran</button>
                 </div>
             </div>
         `;
 
         document.body.appendChild(modal);
 
-        // Event listeners untuk modal
         document.getElementById('close-installment-modal').addEventListener('click', () => modal.remove());
         document.getElementById('cancel-payment').addEventListener('click', () => modal.remove());
         document.getElementById('process-payment').addEventListener('click', () => processInstallmentPayment(invoiceData, modal));
-
-        // Close modal saat klik di luar
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) modal.remove();
-        });
-
-        // Focus ke input amount
-        setTimeout(() => {
-            document.getElementById('payment-amount').focus();
-        }, 100);
+        modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+        setTimeout(() => document.getElementById('payment-amount')?.focus(), 100);
     }
 
     function showFullPaymentModal(invoiceData) {
-        // Hapus modal yang sudah ada jika ada
         const existingModal = document.getElementById('full-payment-modal');
         if (existingModal) existingModal.remove();
 
-        const formatter = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' });
+        const formatter = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 });
 
         const modal = document.createElement('div');
         modal.id = 'full-payment-modal';
-        modal.style.cssText = `
-            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
-            background-color: rgba(0, 0, 0, 0.5); display: flex; 
-            justify-content: center; align-items: center; z-index: 1001;
-        `;
+        modal.className = 'selinggo-modal-backdrop';
 
         modal.innerHTML = `
-            <div class="bg-white rounded-lg p-6 w-full max-w-md mx-4 shadow-xl">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-lg font-semibold text-gray-800">Pembayaran Lunas</h3>
-                    <button id="close-full-payment-modal" class="text-gray-500 hover:text-gray-700 text-xl">&times;</button>
+            <div class="selinggo-modal">
+                <div class="selinggo-modal__header">
+                    <h3 class="selinggo-modal__title">Pembayaran Lunas</h3>
+                    <button type="button" id="close-full-payment-modal" class="button button--ghost button--neutral button--icon-only button--sm" aria-label="Tutup">&times;</button>
                 </div>
-                
-                <div class="space-y-3 mb-4">
-                    <div class="flex justify-between">
-                        <span class="text-gray-600">Pelanggan:</span>
-                        <span class="font-medium">${invoiceData.customerName}</span>
+                <div class="selinggo-modal__body">
+                    <div class="selinggo-surface-box flex flex-col gap-2 text-sm">
+                        <div class="flex justify-between"><span class="text-muted-foreground">Pelanggan</span><strong>${invoiceData.customerName}</strong></div>
+                        <div class="flex justify-between"><span class="text-muted-foreground">Periode</span><strong>${invoiceData.invoicePeriod}</strong></div>
+                        <div class="flex justify-between"><span class="text-muted-foreground">Total Tagihan</span><strong class="selinggo-num">${formatter.format(invoiceData.totalDue)}</strong></div>
+                        <div class="flex justify-between"><span class="text-muted-foreground">Sudah Dibayar</span><strong class="selinggo-num" style="color: var(--color-success);">${formatter.format(invoiceData.amountPaid)}</strong></div>
+                        <hr class="selinggo-divider" />
+                        <div class="flex justify-between"><strong>Sisa Tagihan</strong><strong class="selinggo-num" style="color: var(--color-danger);">${formatter.format(invoiceData.remainingAmount)}</strong></div>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-600">Periode:</span>
-                        <span class="font-medium">${invoiceData.invoicePeriod}</span>
+
+                    <div class="selinggo-callout selinggo-callout--success">
+                        <div><strong>Pembayaran Lunas:</strong> Jumlah yang akan dibayar sebesar <strong>${formatter.format(invoiceData.remainingAmount)}</strong>.</div>
                     </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-600">Total Tagihan:</span>
-                        <span class="font-medium">${formatter.format(invoiceData.totalDue)}</span>
-                    </div>
-                    <div class="flex justify-between">
-                        <span class="text-gray-600">Sudah Dibayar:</span>
-                        <span class="font-medium text-green-600">${formatter.format(invoiceData.amountPaid)}</span>
-                    </div>
-                    <div class="flex justify-between border-t pt-2">
-                        <span class="text-gray-800 font-semibold">Sisa Tagihan:</span>
-                        <span class="font-bold text-red-600">${formatter.format(invoiceData.remainingAmount)}</span>
-                    </div>
-                </div>
-                
-                <div class="bg-green-50 border border-green-200 rounded-lg p-4 mb-4">
-                    <div class="flex items-center">
-                        <div class="flex-shrink-0">
-                            <svg class="h-5 w-5 text-green-400" viewBox="0 0 20 20" fill="currentColor">
-                                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
-                            </svg>
-                        </div>
-                        <div class="ml-3">
-                            <p class="text-sm text-green-800">
-                                <strong>Pembayaran Lunas</strong><br>
-                                Jumlah yang akan dibayar: <strong>${formatter.format(invoiceData.remainingAmount)}</strong>
-                            </p>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="space-y-4">
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Metode Pembayaran:</label>
-                        <select id="full-payment-method" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500">
+
+                    <div class="field">
+                        <label for="full-payment-method" class="field__label">Metode Pembayaran</label>
+                        <select id="full-payment-method" class="select">
                             <option value="cash">Tunai</option>
                             <option value="transfer">Transfer Bank</option>
                             <option value="ewallet">E-Wallet</option>
-                            <option value="qris">QRIS</option> </select>
+                            <option value="qris">QRIS</option>
                         </select>
                     </div>
-                    
-                    <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-2">Catatan (Opsional):</label>
-                        <textarea id="full-payment-note" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500" 
-                                  rows="2" placeholder="Catatan pembayaran..."></textarea>
+                    <div class="field">
+                        <label for="full-payment-note" class="field__label">Catatan (Opsional)</label>
+                        <textarea id="full-payment-note" class="textarea" rows="2" placeholder="Catatan pembayaran..."></textarea>
                     </div>
                 </div>
-                
-                <div class="flex gap-3 mt-6">
-                    <button id="cancel-full-payment" class="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 transition-colors">
-                        Batal
-                    </button>
-                    <button id="process-full-payment" class="flex-1 px-4 py-2 bg-green-500 text-white rounded-md hover:bg-green-600 transition-colors">
-                        Bayar Lunas
-                    </button>
+                <div class="selinggo-modal__footer">
+                    <button type="button" id="cancel-full-payment" class="button button--outline button--neutral">Batal</button>
+                    <button type="button" id="process-full-payment" class="button button--primary">Bayar Lunas</button>
                 </div>
             </div>
         `;
 
         document.body.appendChild(modal);
 
-        // Event listeners untuk modal
         document.getElementById('close-full-payment-modal').addEventListener('click', () => modal.remove());
         document.getElementById('cancel-full-payment').addEventListener('click', () => modal.remove());
         document.getElementById('process-full-payment').addEventListener('click', () => processFullPayment(invoiceData, modal));
-
-        // Close modal saat klik di luar
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) modal.remove();
-        });
-
-        // Focus ke select method
-        setTimeout(() => {
-            document.getElementById('full-payment-method').focus();
-        }, 100);
+        modal.addEventListener('click', (e) => { if (e.target === modal) modal.remove(); });
+        setTimeout(() => document.getElementById('full-payment-method')?.focus(), 100);
     }
 
     async function processInstallmentPayment(invoiceData, modal) {

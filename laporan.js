@@ -486,26 +486,25 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         combinedData.forEach((item, index) => {
             const row = document.createElement('tr');
-            row.className = 'hover:bg-slate-50/80 transition-colors border-b border-slate-100 last:border-none';
 
-            const statusBadge = item.type === 'expense' ? 
-                '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-50 text-purple-700 border border-purple-200">Pengeluaran</span>' : 
-                getStatusBadge(item.status);
+            const statusBadge = item.type === 'expense'
+                ? '<span class="badge badge--soft badge--primary">Pengeluaran</span>'
+                : getStatusBadge(item.status);
 
             const displayDate = new Date(item.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
-            const amountText = item.type === 'expense' ? 
-                `<span class="font-bold text-purple-600">-${formatter.format(item.amount)}</span>` : 
-                `<span class="font-bold text-emerald-600">+${formatter.format(item.amount)}</span>`;
+            const amountText = item.type === 'expense'
+                ? `<span style="color: var(--color-danger);">-${formatter.format(item.amount)}</span>`
+                : `<span style="color: var(--color-success);">+${formatter.format(item.amount)}</span>`;
 
             row.innerHTML = `
-                <td class="px-4 py-3.5 whitespace-nowrap text-slate-500 font-medium">${index + 1}</td>
-                <td class="px-4 py-3.5 text-slate-900 font-semibold">${item.customerName}</td>
-                <td class="px-4 py-3.5 text-slate-500 font-mono text-[11px]">${item.customerIdpl}</td>
-                <td class="px-4 py-3.5 text-slate-700">${item.description}</td>
-                <td class="px-4 py-3.5 whitespace-nowrap">${amountText}</td>
-                <td class="px-4 py-3.5 whitespace-nowrap">${statusBadge}</td>
-                <td class="px-4 py-3.5 text-slate-500 whitespace-nowrap text-xs">${displayDate}</td>
-                <td class="px-4 py-3.5 text-slate-600 uppercase text-[11px] font-bold">${item.paymentMethod}</td>
+                <td class="text-muted-foreground selinggo-num">${index + 1}</td>
+                <td class="font-medium">${item.customerName}</td>
+                <td class="text-xs text-muted-foreground"><code>${item.customerIdpl}</code></td>
+                <td>${item.description}</td>
+                <td class="text-end font-semibold selinggo-num">${amountText}</td>
+                <td>${statusBadge}</td>
+                <td class="text-xs text-muted-foreground selinggo-num">${displayDate}</td>
+                <td class="text-xs text-muted-foreground uppercase font-medium">${item.paymentMethod}</td>
             `;
 
             tableBody.appendChild(row);
@@ -514,12 +513,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function getStatusBadge(status) {
         const badges = {
-            'paid': '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">Lunas</span>',
-            'unpaid': '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">Belum Bayar</span>',
-            'partially_paid': '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Cicilan</span>',
-            'installment': '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">Cicilan</span>'
+            'paid': '<span class="badge badge--soft badge--success">Lunas</span>',
+            'unpaid': '<span class="badge badge--soft badge--danger">Belum Bayar</span>',
+            'partially_paid': '<span class="badge badge--soft badge--warning">Cicilan</span>',
+            'installment': '<span class="badge badge--soft badge--warning">Cicilan</span>'
         };
-        return badges[status] || '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-200">Unknown</span>';
+        return badges[status] || '<span class="badge badge--soft badge--neutral">Unknown</span>';
     }
 
     function showLoading() {
@@ -734,9 +733,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function showSuccessNotification(message) {
-        // Simple notification (you can enhance this)
         const notification = document.createElement('div');
-        notification.className = 'fixed top-4 right-4 bg-green-500 text-white px-6 py-3 rounded-lg shadow-lg z-50 animate-fade-in';
+        notification.className = 'selinggo-toast selinggo-toast--success';
         notification.textContent = message;
         document.body.appendChild(notification);
 
