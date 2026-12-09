@@ -2,6 +2,7 @@
 import { supabase } from './supabase-client.js';
 import { requireRole, initLogout } from './auth.js';
 import { initializeCSVImport } from './csv-import.js?v=2.1';
+import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     await requireRole('ADMIN');
@@ -13,6 +14,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     let currentAddIdpl = null;
     let lastView = 'list';
     let currentFilter = 'all';
+    let currentCustomers = [];
+    let currentPage = 1;
+    let pageSize = DEFAULT_PAGE_SIZE;
+    const mobileMq = window.matchMedia('(max-width: 47.99rem)');
+    mobileMq.addEventListener('change', () => renderCustomerList(currentCustomers));
 
     // DOM Selectors
     const views = { list: document.getElementById('list-view'), detail: document.getElementById('detail-view'), form: document.getElementById('form-view') };
@@ -202,9 +208,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         // Listeners for non-button elements or form submissions
-        searchInput.addEventListener('input', () => fetchData());
+        searchInput.addEventListener('input', () => {
+            currentPage = 1;
+            fetchData();
+        });
         clearSearchBtn.addEventListener('click', () => {
             searchInput.value = ''; // Kosongkan input
+            currentPage = 1;
             fetchData();            // Panggil ulang fetchData untuk mereset daftar
             searchInput.focus();    // (Opsional) Fokuskan kembali ke input
         });
@@ -227,6 +237,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!filterButtons[key]) return;
             filterButtons[key].addEventListener('click', () => {
                 currentFilter = key;
+                currentPage = 1;
                 setActiveFilterButton(key);
                 fetchData();
             });
@@ -289,13 +300,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function renderCustomerList(data) {
+        currentCustomers = Array.isArray(data) ? data : [];
         const desktopBadge = document.getElementById('desktop-customer-count-badge');
         if (desktopBadge) {
-            desktopBadge.textContent = `${(data || []).length} Pelanggan`;
+            desktopBadge.textContent = `${currentCustomers.length} Pelanggan`;
         }
 
         customerList.innerHTML = '';
-        if (!data || data.length === 0) {
+        if (currentCustomers.length === 0) {
             customerList.innerHTML = `
                 <div class="selinggo-empty">
                     <span class="icon-box icon-box--neutral icon-box--lg">
@@ -308,26 +320,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
-        const wrapper = document.createElement('div');
-        wrapper.className = 'table-responsive';
-        wrapper.innerHTML = `
-            <table class="table table--hover table--align-middle">
-                <thead class="table__head--alt">
-                    <tr>
-                        <th scope="col">Pelanggan</th>
-                        <th scope="col">IDPL</th>
-                        <th scope="col">Tanggal</th>
-                        <th scope="col">Status</th>
-                        <th scope="col" class="text-end">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody id="customer-table-body"></tbody>
-            </table>
-        `;
-        customerList.appendChild(wrapper);
-        const tbody = wrapper.querySelector('#customer-table-body');
+        const pageMeta = paginateArray(currentCustomers, currentPage, pageSize);
+        currentPage = pageMeta.currentPage;
 
-        data.forEach(profile => {
+        const buildCustomerMeta = (profile) => {
             const isAktif = profile.status === 'AKTIF';
             const statusBadge = isAktif
                 ? '<span class="badge badge--soft badge--success">Aktif</span>'
@@ -348,28 +344,101 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const avatarUrl = getCustomerAvatar(profile);
             const initials = (profile.full_name || 'P').charAt(0).toUpperCase();
-            const row = document.createElement('tr');
-            row.style.cursor = 'pointer';
-            row.innerHTML = `
-                <td>
-                    <div class="flex items-center gap-3">
-                        <span class="avatar avatar--sm avatar--circle">
-                            <img class="avatar__image" src="${avatarUrl}" alt="" onerror="this.style.display='none'" />
-                            <span class="avatar__fallback">${initials}</span>
-                        </span>
-                        <div class="min-w-0">
-                            <div class="font-medium">${profile.full_name || '-'}</div>
-                            ${profile.address ? `<div class="text-xs text-muted-foreground">${profile.address}</div>` : ''}
+            return { statusBadge, dateInfo, avatarUrl, initials };
+        };
+
+        if (mobileMq.matches) {
+            const mobileList = document.createElement('div');
+            mobileList.className = 'selinggo-mobile-list';
+
+            pageMeta.slice.forEach((profile) => {
+                const { statusBadge, dateInfo, avatarUrl, initials } = buildCustomerMeta(profile);
+                const card = document.createElement('div');
+                card.className = 'selinggo-mobile-card selinggo-mobile-card--interactive';
+                card.innerHTML = `
+                    <div class="selinggo-mobile-card__top">
+                        <div class="selinggo-mobile-card__identity">
+                            <span class="avatar avatar--sm avatar--circle shrink-0">
+                                <img class="avatar__image" src="${avatarUrl}" alt="" onerror="this.style.display='none'" />
+                                <span class="avatar__fallback">${initials}</span>
+                            </span>
+                            <div class="min-w-0">
+                                <div class="font-semibold text-sm">${profile.full_name || '-'}</div>
+                                <div class="text-xs text-muted-foreground mt-0.5"><code>${profile.idpl || '-'}</code></div>
+                            </div>
                         </div>
+                        ${statusBadge}
                     </div>
-                </td>
-                <td class="text-xs text-muted-foreground"><code>${profile.idpl || '-'}</code></td>
-                <td class="text-xs text-muted-foreground selinggo-num">${dateInfo}</td>
-                <td>${statusBadge}</td>
-                <td class="text-end"><span class="stat-card-footer__link">Detail →</span></td>
+                    ${profile.address ? `<p class="text-xs text-muted-foreground">${profile.address}</p>` : ''}
+                    <div class="selinggo-mobile-card__meta">
+                        <span class="text-xs text-muted-foreground selinggo-num">${dateInfo}</span>
+                        <span class="stat-card-footer__link text-xs">Detail →</span>
+                    </div>
+                `;
+                card.addEventListener('click', () => openDetailView(profile.id));
+                mobileList.appendChild(card);
+            });
+
+            customerList.appendChild(mobileList);
+        } else {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'table-responsive';
+            wrapper.innerHTML = `
+                <table class="table table--hover table--align-middle">
+                    <thead class="table__head--alt">
+                        <tr>
+                            <th scope="col">Pelanggan</th>
+                            <th scope="col">IDPL</th>
+                            <th scope="col">Tanggal</th>
+                            <th scope="col">Status</th>
+                            <th scope="col" class="text-end">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="customer-table-body"></tbody>
+                </table>
             `;
-            row.addEventListener('click', () => openDetailView(profile.id));
-            tbody.appendChild(row);
+            customerList.appendChild(wrapper);
+            const tbody = wrapper.querySelector('#customer-table-body');
+
+            pageMeta.slice.forEach((profile) => {
+                const { statusBadge, dateInfo, avatarUrl, initials } = buildCustomerMeta(profile);
+                const row = document.createElement('tr');
+                row.style.cursor = 'pointer';
+                row.innerHTML = `
+                    <td>
+                        <div class="flex items-center gap-3">
+                            <span class="avatar avatar--sm avatar--circle">
+                                <img class="avatar__image" src="${avatarUrl}" alt="" onerror="this.style.display='none'" />
+                                <span class="avatar__fallback">${initials}</span>
+                            </span>
+                            <div class="min-w-0">
+                                <div class="font-medium">${profile.full_name || '-'}</div>
+                                ${profile.address ? `<div class="text-xs text-muted-foreground">${profile.address}</div>` : ''}
+                            </div>
+                        </div>
+                    </td>
+                    <td class="text-xs text-muted-foreground"><code>${profile.idpl || '-'}</code></td>
+                    <td class="text-xs text-muted-foreground selinggo-num">${dateInfo}</td>
+                    <td>${statusBadge}</td>
+                    <td class="text-end"><span class="stat-card-footer__link">Detail →</span></td>
+                `;
+                row.addEventListener('click', () => openDetailView(profile.id));
+                tbody.appendChild(row);
+            });
+        }
+
+        renderPaginationBar(customerList, pageMeta, {
+            itemLabel: 'pelanggan',
+            onPageChange: (nextPage) => {
+                currentPage = nextPage;
+                renderCustomerList(currentCustomers);
+                customerList.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            },
+            onPageSizeChange: (nextSize) => {
+                pageSize = nextSize;
+                currentPage = 1;
+                renderCustomerList(currentCustomers);
+            },
         });
     }
 

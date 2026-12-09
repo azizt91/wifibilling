@@ -540,7 +540,17 @@ button.sidebar__button {
 }
 
 /* Responsive utilities for flex wrapping on mobile */
+.page__action {
+  flex-wrap: wrap;
+  flex-shrink: 1;
+  max-width: 100%;
+}
+
 @media (max-width: 47.99rem) {
+  .page__action {
+    width: 100%;
+  }
+
   .selinggo-list-item {
     flex-direction: column;
     align-items: stretch;
@@ -652,101 +662,6 @@ html[data-theme="light"] {
   background: #ffffff;
   padding: 0.125rem;
   border-radius: 0.45rem;
-}
-
-/* Mobile Fixed Bottom Navigation (Visible on < 64rem, Stisla Light/Dark Native) */
-@media (max-width: 63.99rem) {
-  .content {
-    padding-bottom: 5.5rem !important;
-  }
-}
-
-.mobile-bottom-nav {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  z-index: 950;
-  background-color: color-mix(in oklch, var(--color-surface) 94%, transparent);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border-top: 1px solid var(--color-border);
-  box-shadow: 0 -4px 20px color-mix(in oklch, black 6%, transparent);
-}
-
-@media (min-width: 64rem) {
-  .mobile-bottom-nav {
-    display: none;
-  }
-}
-
-.mobile-bottom-nav__inner {
-  display: flex;
-  align-items: center;
-  justify-content: space-around;
-  height: 4rem;
-  max-width: 32rem;
-  margin-inline: auto;
-  padding-inline: 0.25rem;
-}
-
-.mobile-bottom-nav__item {
-  flex: 1 1 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.2rem;
-  text-decoration: none;
-  color: var(--color-muted-foreground);
-  font-size: 0.65rem;
-  font-weight: 500;
-  padding-block: 0.35rem;
-  transition: color 150ms ease;
-}
-
-.mobile-bottom-nav__item svg {
-  width: 1.35rem;
-  height: 1.35rem;
-}
-
-.mobile-bottom-nav__item.is-active,
-.mobile-bottom-nav__item[aria-current="page"] {
-  color: var(--color-primary-emphasis, var(--color-primary));
-  font-weight: 600;
-}
-
-.mobile-bottom-nav__fab-slot {
-  position: relative;
-  width: 4rem;
-  flex-shrink: 0;
-  display: flex;
-  justify-content: center;
-}
-
-.mobile-bottom-nav__fab {
-  position: absolute;
-  bottom: -0.95rem;
-  width: 3.5rem;
-  height: 3.5rem;
-  border-radius: 9999px;
-  background: var(--color-primary);
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: var(--shadow-lg);
-  border: 3px solid var(--color-surface);
-  transition: transform 180ms ease;
-}
-
-.mobile-bottom-nav__fab:hover {
-  transform: translateY(-2px);
-}
-
-.mobile-bottom-nav__fab svg {
-  width: 1.45rem;
-  height: 1.45rem;
 }
 
 /* Compatibility Styles for auth.js Dynamic SaaS Banners & Payment/Lock Modals */
@@ -1301,6 +1216,133 @@ html[data-theme="light"] {
   height: 22rem;
   position: relative;
   z-index: 1;
+}
+
+/* Desktop Table Action Row (Single Horizontal Line) */
+.selinggo-actions-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+/* Mobile Responsive Card List (Replaces wide horizontal tables on < 48rem) */
+.selinggo-mobile-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem;
+}
+
+.selinggo-mobile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.9rem;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg, 0.75rem);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.selinggo-mobile-card--interactive {
+  cursor: pointer;
+}
+
+.selinggo-mobile-card--interactive:hover {
+  border-color: var(--color-primary);
+}
+
+.selinggo-mobile-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.selinggo-mobile-card__identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.selinggo-mobile-card__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.65rem;
+}
+
+.selinggo-mobile-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--color-border);
+  flex-wrap: nowrap;
+}
+
+.selinggo-mobile-card__actions > .button:not(.button--icon-only) {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.selinggo-mobile-card__actions > .button--icon-only {
+  flex-shrink: 0;
+}
+
+/* Stisla Pagination Bar */
+.selinggo-pagination-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.875rem 1rem;
+  border-top: 1px solid var(--color-border);
+  background-color: var(--color-surface-2);
+}
+
+.selinggo-pagination-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+}
+
+.selinggo-pagination-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.selinggo-pagination-select {
+  width: auto;
+  min-width: 4.5rem;
+  height: 1.9rem;
+  padding-block: 0.15rem;
+  padding-inline: 0.55rem 1.75rem;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 47.99rem) {
+  .selinggo-pagination-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .selinggo-pagination-info {
+    justify-content: space-between;
+  }
+
+  .selinggo-pagination-bar .pagination {
+    justify-content: center;
+  }
 }
 
 

@@ -1,6 +1,7 @@
 // pengeluaran.js (Supabase Version - Stisla v3 Meridian UI, Supabase logic untouched)
 import { supabase } from './supabase-client.js';
 import { requireRole, initLogout } from './auth.js';
+import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     try {
@@ -15,6 +16,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     let allData = [];
     let filteredData = [];
     let currentEditingId = null;
+    let currentPage = 1;
+    let pageSize = DEFAULT_PAGE_SIZE;
+    const mobileMq = window.matchMedia('(max-width: 47.99rem)');
+    mobileMq.addEventListener('change', () => renderList());
 
     const expenseList = document.getElementById('expense-list');
     const searchInput = document.getElementById('search-input');
@@ -109,6 +114,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
+        currentPage = 1;
         fetchData(startDate || null, endDate || null);
         filterModal.classList.add('hidden');
     }
@@ -116,6 +122,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     function handleResetFilter() {
         startDateInput.value = '';
         endDateInput.value = '';
+        currentPage = 1;
         fetchData();
         filterModal.classList.add('hidden');
     }
@@ -155,6 +162,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             });
         }
 
+        currentPage = 1;
         renderList();
     }
 
@@ -187,47 +195,98 @@ document.addEventListener('DOMContentLoaded', async () => {
             minimumFractionDigits: 0
         });
 
-        const tableWrapper = document.createElement('div');
-        tableWrapper.className = 'table-responsive';
-        tableWrapper.innerHTML = `
-            <table class="table table--hover table--align-middle">
-                <thead class="table__head--alt">
-                    <tr>
-                        <th scope="col">Deskripsi</th>
-                        <th scope="col">Tanggal</th>
-                        <th scope="col" class="text-end">Jumlah</th>
-                        <th scope="col" class="text-end">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody id="expense-table-body"></tbody>
-            </table>
-        `;
-        expenseList.appendChild(tableWrapper);
+        const pageMeta = paginateArray(filteredData, currentPage, pageSize);
+        currentPage = pageMeta.currentPage;
 
-        const tbody = tableWrapper.querySelector('#expense-table-body');
-        filteredData.forEach((item) => {
-            const amount = item.amount ? formatter.format(item.amount) : 'N/A';
-            const date = item.expense_date
-                ? new Date(item.expense_date + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
-                : 'N/A';
-            const description = item.description || 'Deskripsi tidak tersedia';
+        if (mobileMq.matches) {
+            const mobileList = document.createElement('div');
+            mobileList.className = 'selinggo-mobile-list';
 
-            const row = document.createElement('tr');
-            row.innerHTML = `
-                <td><div class="font-medium">${description}</div></td>
-                <td class="text-muted-foreground text-xs selinggo-num">${date}</td>
-                <td class="text-end font-semibold selinggo-num" style="color: var(--color-danger);">${amount}</td>
-                <td class="text-end">
-                    <div class="flex items-center justify-end gap-1">
+            pageMeta.slice.forEach((item) => {
+                const amount = item.amount ? formatter.format(item.amount) : 'N/A';
+                const date = item.expense_date
+                    ? new Date(item.expense_date + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
+                    : 'N/A';
+                const description = item.description || 'Deskripsi tidak tersedia';
+
+                const card = document.createElement('div');
+                card.className = 'selinggo-mobile-card';
+                card.innerHTML = `
+                    <div class="selinggo-mobile-card__top">
+                        <div class="min-w-0 flex-1">
+                            <div class="font-medium text-sm">${description}</div>
+                            <div class="text-xs text-muted-foreground mt-1 selinggo-num">${date}</div>
+                        </div>
+                        <div class="font-semibold text-sm selinggo-num shrink-0" style="color: var(--color-danger);">${amount}</div>
+                    </div>
+                    <div class="selinggo-mobile-card__actions">
                         <button type="button" class="edit-expense-btn button button--soft button--primary button--sm" data-id="${item.id}">Edit</button>
                         <button type="button" class="delete-expense-btn button button--soft button--danger button--sm" data-id="${item.id}">Hapus</button>
                     </div>
-                </td>
-            `;
+                `;
+                card.querySelector('.edit-expense-btn').addEventListener('click', () => openEditExpenseModal(item));
+                card.querySelector('.delete-expense-btn').addEventListener('click', () => handleDeleteExpense(item.id));
+                mobileList.appendChild(card);
+            });
 
-            row.querySelector('.edit-expense-btn').addEventListener('click', () => openEditExpenseModal(item));
-            row.querySelector('.delete-expense-btn').addEventListener('click', () => handleDeleteExpense(item.id));
-            tbody.appendChild(row);
+            expenseList.appendChild(mobileList);
+        } else {
+            const tableWrapper = document.createElement('div');
+            tableWrapper.className = 'table-responsive';
+            tableWrapper.innerHTML = `
+                <table class="table table--hover table--align-middle">
+                    <thead class="table__head--alt">
+                        <tr>
+                            <th scope="col">Deskripsi</th>
+                            <th scope="col">Tanggal</th>
+                            <th scope="col" class="text-end">Jumlah</th>
+                            <th scope="col" class="text-end">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="expense-table-body"></tbody>
+                </table>
+            `;
+            expenseList.appendChild(tableWrapper);
+
+            const tbody = tableWrapper.querySelector('#expense-table-body');
+            pageMeta.slice.forEach((item) => {
+                const amount = item.amount ? formatter.format(item.amount) : 'N/A';
+                const date = item.expense_date
+                    ? new Date(item.expense_date + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
+                    : 'N/A';
+                const description = item.description || 'Deskripsi tidak tersedia';
+
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td><div class="font-medium">${description}</div></td>
+                    <td class="text-muted-foreground text-xs selinggo-num">${date}</td>
+                    <td class="text-end font-semibold selinggo-num" style="color: var(--color-danger);">${amount}</td>
+                    <td class="text-end">
+                        <div class="selinggo-actions-row">
+                            <button type="button" class="edit-expense-btn button button--soft button--primary button--sm" data-id="${item.id}">Edit</button>
+                            <button type="button" class="delete-expense-btn button button--soft button--danger button--sm" data-id="${item.id}">Hapus</button>
+                        </div>
+                    </td>
+                `;
+
+                row.querySelector('.edit-expense-btn').addEventListener('click', () => openEditExpenseModal(item));
+                row.querySelector('.delete-expense-btn').addEventListener('click', () => handleDeleteExpense(item.id));
+                tbody.appendChild(row);
+            });
+        }
+
+        renderPaginationBar(expenseList, pageMeta, {
+            itemLabel: 'pengeluaran',
+            onPageChange: (nextPage) => {
+                currentPage = nextPage;
+                renderList();
+                expenseList.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            },
+            onPageSizeChange: (nextSize) => {
+                pageSize = nextSize;
+                currentPage = 1;
+                renderList();
+            },
         });
 
         updateTotalExpense();
