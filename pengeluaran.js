@@ -1,7 +1,8 @@
 // pengeluaran.js (Supabase Version - Stisla v3 Meridian UI, Supabase logic untouched)
 import { supabase } from './supabase-client.js';
-import { requireRole, initLogout } from './auth.js';
-import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js';
+import { requireRole, initLogout } from './auth.js?v=6';
+import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js?v=3';
+import { showConfirm, showToast } from './assets/stisla/js/dialog.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     try {
@@ -379,7 +380,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     async function handleDeleteExpense(expenseId) {
-        if (!confirm('Apakah Anda yakin ingin menghapus pengeluaran ini?')) return;
+        const confirmed = await showConfirm('Apakah Anda yakin ingin menghapus pengeluaran ini?', {
+            title: 'Hapus Pengeluaran',
+            variant: 'danger',
+            confirmText: 'Ya, Hapus',
+        });
+        if (!confirmed) return;
 
         showPaymentLoading('Menghapus pengeluaran...');
 
@@ -440,21 +446,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function showSuccessNotification(message) {
-        showNotification(message, 'success');
+        showToast(message, 'success');
     }
 
     function showErrorNotification(message) {
-        showNotification(message, 'danger');
-    }
-
-    function showNotification(message, variant) {
-        const notification = document.createElement('div');
-        notification.className = `selinggo-toast selinggo-toast--${variant}`;
-        notification.textContent = message;
-        document.body.appendChild(notification);
-
-        setTimeout(() => {
-            if (notification.parentNode) notification.remove();
-        }, 3000);
+        showToast(message, 'danger');
     }
 });

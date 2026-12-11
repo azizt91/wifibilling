@@ -1,6 +1,6 @@
 // ganti-wifi.js - WiFi SSID & Password Change via GenieACS
 import { supabase } from './supabase-client.js';
-import { checkAuth, requireRole } from './auth.js';
+import { checkAuth, requireRole } from './auth.js?v=6';
 
 let currentUser = null;
 let currentProfile = null;

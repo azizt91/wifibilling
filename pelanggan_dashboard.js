@@ -1,6 +1,6 @@
 // pelanggan_dashboard.js - Customer Dashboard (Orange Theme Adapted)
 import { supabase } from './supabase-client.js';
-import { checkAuth, requireRole, initLogout } from './auth.js';
+import { checkAuth, requireRole, initLogout } from './auth.js?v=6';
 import { getWhatsAppNumber, getQRISInfo, getAppSettings } from './apply-settings.js';
 
 let currentUser = null;

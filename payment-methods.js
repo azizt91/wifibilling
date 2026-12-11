@@ -1,6 +1,7 @@
 // payment-methods.js - Payment Methods Management (CRUD)
 import { supabase } from './supabase-client.js';
-import { requireRole, initLogout } from './auth.js';
+import { requireRole, initLogout } from './auth.js?v=6';
+import { showConfirm, showToast } from './assets/stisla/js/dialog.js';
 
 export default class PaymentMethodsManager {
     constructor() {
@@ -17,11 +18,6 @@ export default class PaymentMethodsManager {
     }
 
     initializeEventListeners() {
-        // Back button from list view - go to app-settings.html
-        document.getElementById('payment-methods-back-btn')?.addEventListener('click', () => {
-            window.location.href = 'app-settings.html';
-        });
-
         // Back button from form view - go back to list view
         document.getElementById('payment-form-back-btn')?.addEventListener('click', (e) => {
             e.preventDefault();
@@ -305,11 +301,12 @@ export default class PaymentMethodsManager {
     async deletePaymentMethod() {
         if (!this.currentMethod) return;
 
-        const confirmDelete = confirm(
+        const confirmDelete = await showConfirm(
             `Hapus ${this.currentMethod.bank_name}?\n\n` +
             `Nomor: ${this.currentMethod.account_number}\n` +
             `Pemilik: ${this.currentMethod.account_holder}\n\n` +
-            `Data akan dihapus permanen!`
+            `Data akan dihapus permanen!`,
+            { title: 'Hapus Metode Pembayaran', variant: 'danger', confirmText: 'Ya, Hapus' }
         );
 
         if (!confirmDelete) return;
@@ -559,21 +556,8 @@ export default class PaymentMethodsManager {
     // Helper Functions
     // ===============================================
     showToast(message, type = 'info') {
-        let toast = document.getElementById('pm-toast');
-        if (!toast) {
-            toast = document.createElement('div');
-            toast.id = 'pm-toast';
-            document.body.appendChild(toast);
-        }
-
-        const variant = type === 'success' ? 'selinggo-toast--success' : type === 'error' ? 'selinggo-toast--danger' : 'selinggo-toast--info';
-        toast.className = `selinggo-toast ${variant}`;
-        toast.textContent = message;
-
-        clearTimeout(this._toastTimer);
-        this._toastTimer = setTimeout(() => {
-            toast.classList.add('hidden');
-        }, 3000);
+        const variant = type === 'success' ? 'success' : type === 'error' ? 'danger' : 'info';
+        showToast(message, variant);
     }
 }
 

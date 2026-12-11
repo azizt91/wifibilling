@@ -1,6 +1,6 @@
 // dashboard.js (Supabase version - Stisla v3 Meridian UI aligned with spreadsheet-selinggonet)
 import { supabase } from './supabase-client.js';
-import { requireRole, initLogout } from './auth.js';
+import { requireRole, initLogout } from './auth.js?v=6';
 import { addNotificationIconToHeader, initNotificationBadge } from './notification-badge.js';
 
 document.addEventListener('DOMContentLoaded', async function () {

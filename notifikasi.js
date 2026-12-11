@@ -1,6 +1,7 @@
 import { supabase } from './supabase-client.js';
-import { requireRole, initLogout } from './auth.js';
+import { requireRole, initLogout } from './auth.js?v=6';
 import { updateNotificationBadge } from './notification-badge.js';
+import { showAlert, showConfirm, showToast } from './assets/stisla/js/dialog.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     // Pastikan hanya admin yang bisa mengakses halaman ini
@@ -68,7 +69,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (error) {
                 console.error('Gagal menghapus notifikasi:', error);
-                alert('Gagal menghapus notifikasi: ' + error.message);
+                showToast('Gagal menghapus notifikasi: ' + error.message, 'danger');
                 return false;
             }
 
@@ -84,8 +85,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             if (!deletedRows || deletedRows.length === 0) {
                 console.warn('Delete notifikasi menghasilkan 0 baris terhapus (RLS policy notifications):', notificationId);
-                alert(
-                    'Notifikasi belum terhapus karena kebijakan keamanan (RLS DELETE policy) pada tabel notifications di Supabase menolak penghapusan langsung.'
+                await showAlert(
+                    'Notifikasi belum terhapus karena kebijakan keamanan (RLS DELETE policy) pada tabel notifications di Supabase menolak penghapusan langsung.',
+                    { title: 'Gagal Menghapus Notifikasi', variant: 'danger' }
                 );
                 return false;
             }
@@ -93,7 +95,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             return true;
         } catch (error) {
             console.error('Error deleting notification:', error);
-            alert('Error menghapus notifikasi: ' + error.message);
+            showToast('Error menghapus notifikasi: ' + error.message, 'danger');
             return false;
         }
     }
@@ -199,11 +201,17 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const deleteBtn = item.querySelector('.delete-btn');
                 deleteBtn.addEventListener('click', async (e) => {
                     e.stopPropagation();
-                    if (confirm('Hapus notifikasi ini?')) {
+                    const confirmed = await showConfirm('Hapus notifikasi ini?', {
+                        title: 'Hapus Notifikasi',
+                        variant: 'danger',
+                        confirmText: 'Ya, Hapus',
+                    });
+                    if (confirmed) {
                         deleteBtn.disabled = true;
                         const ok = await deleteNotification(item.dataset.id);
                         deleteBtn.disabled = false;
                         if (ok) {
+                            showToast('Notifikasi berhasil dihapus.', 'success');
                             await renderNotifications();
                         }
                     }
@@ -225,7 +233,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     async function handleMarkAllRead() {
-        if (confirm('Tandai semua notifikasi sebagai sudah dibaca?')) {
+        const confirmed = await showConfirm('Tandai semua notifikasi sebagai sudah dibaca?', {
+            title: 'Tandai Semua Dibaca',
+            variant: 'info',
+            confirmText: 'Ya, Tandai Semua',
+        });
+        if (confirmed) {
             try {
                 const { data: unreadNotifications, error: fetchError } = await supabase.rpc('get_user_notifications', {
                     user_id_param: user.id
@@ -253,19 +266,24 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (insertError) throw insertError;
 
                     renderNotifications();
-                    alert('Semua notifikasi telah ditandai sebagai sudah dibaca.');
+                    showToast('Semua notifikasi telah ditandai sebagai sudah dibaca.', 'success');
                 } else {
-                    alert('Tidak ada notifikasi yang belum dibaca.');
+                    showToast('Tidak ada notifikasi yang belum dibaca.', 'info');
                 }
             } catch (error) {
                 console.error('Error marking all as read:', error);
-                alert('Gagal menandai semua sebagai dibaca: ' + error.message);
+                showToast('Gagal menandai semua sebagai dibaca: ' + error.message, 'danger');
             }
         }
     }
 
     async function handleClearAll() {
-        if (confirm('PERHATIAN: Ini akan menghapus SEMUA notifikasi Anda secara permanen. Lanjutkan?')) {
+        const confirmed = await showConfirm('PERHATIAN: Ini akan menghapus SEMUA notifikasi Anda secara permanen. Lanjutkan?', {
+            title: 'Hapus Semua Notifikasi',
+            variant: 'danger',
+            confirmText: 'Ya, Hapus Semua',
+        });
+        if (confirmed) {
             try {
                 const { data: userNotifications, error: fetchError } = await supabase.rpc('get_user_notifications', {
                     user_id_param: user.id
@@ -316,18 +334,19 @@ document.addEventListener('DOMContentLoaded', async () => {
                     await renderNotifications();
 
                     if (totalDeleted > 0) {
-                        alert('Semua notifikasi telah dihapus.');
+                        showToast('Semua notifikasi telah dihapus.', 'success');
                     } else {
-                        alert(
-                            'Notifikasi belum terhapus karena kebijakan keamanan (RLS DELETE policy) pada tabel notifications di Supabase menolak penghapusan.'
+                        await showAlert(
+                            'Notifikasi belum terhapus karena kebijakan keamanan (RLS DELETE policy) pada tabel notifications di Supabase menolak penghapusan.',
+                            { title: 'Gagal Menghapus Notifikasi', variant: 'danger' }
                         );
                     }
                 } else {
-                    alert('Tidak ada notifikasi untuk dihapus.');
+                    showToast('Tidak ada notifikasi untuk dihapus.', 'info');
                 }
             } catch (error) {
                 console.error('Error deleting all notifications:', error);
-                alert('Gagal menghapus semua notifikasi: ' + error.message);
+                showToast('Gagal menghapus semua notifikasi: ' + error.message, 'danger');
             }
         }
     }

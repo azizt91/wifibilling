@@ -1,5 +1,6 @@
 // auth.js (Supabase version)
 import { supabase } from './supabase-client.js';
+import { showAlert, showConfirm } from './assets/stisla/js/dialog.js';
 
 // Konfigurasi Pembayaran & CS SaaS
 const OWNER_DANA_NUMBER = '089609497390';
@@ -31,7 +32,7 @@ export async function checkAuth() {
     }
 
     if (!session) {
-        alert('Anda harus login untuk mengakses halaman ini.');
+        await showAlert('Anda harus login untuk mengakses halaman ini.', { title: 'Sesi Berakhir', variant: 'warning' });
         window.location.href = 'login.html';
         return null;
     }
@@ -70,13 +71,13 @@ export async function requireRole(requiredRole) {
         const isUser = rawRole === 'user' || rawRole === 'pelanggan' || rawRole === 'customer';
 
         if (requiredRole === 'ADMIN' && !isAdmin) {
-            alert('Akses ditolak. Halaman ini khusus untuk Admin Mitra RT/RW Net.');
+            await showAlert('Akses ditolak. Halaman ini khusus untuk Admin Mitra RT/RW Net.', { title: 'Akses Ditolak', variant: 'danger' });
             window.location.href = isUser ? 'pelanggan_dashboard.html' : 'login.html';
             return null;
         }
 
         if (requiredRole === 'USER' && !isUser) {
-            alert('Akses ditolak. Halaman ini khusus untuk Pelanggan.');
+            await showAlert('Akses ditolak. Halaman ini khusus untuk Pelanggan.', { title: 'Akses Ditolak', variant: 'danger' });
             window.location.href = isAdmin ? 'dashboard.html' : 'login.html';
             return null;
         }
@@ -489,11 +490,16 @@ export function initLogout(buttonId) {
     if (logoutBtn) {
         logoutBtn.addEventListener('click', async (e) => {
             e.preventDefault();
-            if (confirm('Yakin ingin logout?')) {
+            const confirmed = await showConfirm('Yakin ingin keluar dari akun?', {
+                title: 'Konfirmasi Keluar',
+                variant: 'danger',
+                confirmText: 'Ya, Keluar',
+            });
+            if (confirmed) {
                 const { error } = await supabase.auth.signOut();
                 if (error) {
                     console.error('Error logging out:', error.message);
-                    alert('Gagal untuk logout. Silakan coba lagi.');
+                    await showAlert('Gagal untuk logout. Silakan coba lagi.', { variant: 'danger' });
                 } else {
                     sessionStorage.clear();
                     localStorage.removeItem('app_settings');

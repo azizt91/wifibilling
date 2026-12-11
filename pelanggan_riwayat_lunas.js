@@ -1,6 +1,6 @@
 // pelanggan_riwayat_lunas.js - Customer Payment History with Tabs
 import { supabase } from './supabase-client.js';
-import { checkAuth, requireRole } from './auth.js';
+import { checkAuth, requireRole } from './auth.js?v=6';
 import { getWhatsAppNumber, getQRISInfo, getAppSettings } from './apply-settings.js';
 import { receiptPrinter } from './receipt-printer.js?v=2.1.0';
 

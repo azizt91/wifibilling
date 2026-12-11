@@ -1296,16 +1296,16 @@ html[data-theme="light"] {
   flex-shrink: 0;
 }
 
-/* Stisla Pagination Bar */
+/* Stisla Pagination Bar (Circular active pill + Sebelumnya / Berikutnya controls) */
 .selinggo-pagination-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem 1rem;
-  padding: 0.875rem 1rem;
+  padding: 0.875rem 1.25rem;
   border-top: 1px solid var(--color-border);
-  background-color: var(--color-surface-2);
+  background-color: var(--color-surface);
 }
 
 .selinggo-pagination-info {
@@ -1315,25 +1315,64 @@ html[data-theme="light"] {
   gap: 0.65rem 1rem;
 }
 
+.selinggo-pagination-strong {
+  color: var(--color-foreground);
+  font-weight: 600;
+}
+
 .selinggo-pagination-size {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.5rem;
 }
 
 .selinggo-pagination-select {
   width: auto;
   min-width: 4.5rem;
-  height: 1.9rem;
+  height: 2rem;
   padding-block: 0.15rem;
-  padding-inline: 0.55rem 1.75rem;
+  padding-inline: 0.65rem 1.85rem;
   font-size: 0.75rem;
+  border-radius: var(--radius-md, 0.5rem);
+}
+
+.selinggo-pagination-bar .pagination {
+  gap: 0.25rem;
+}
+
+.selinggo-pagination-page {
+  width: 2rem;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 !important;
+  border-radius: 9999px !important;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.selinggo-pagination-page[aria-current="page"],
+.selinggo-pagination-page.is-active {
+  background-color: var(--color-primary) !important;
+  border-color: var(--color-primary) !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+.selinggo-pagination-nav {
+  width: auto;
+  height: 2rem;
+  padding-inline: 0.65rem !important;
+  border-radius: var(--radius-md, 0.5rem) !important;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  gap: 0.3rem;
 }
 
 @media (max-width: 47.99rem) {
   .selinggo-pagination-bar {
     flex-direction: column;
     align-items: stretch;
+    padding-inline: 1rem;
   }
 
   .selinggo-pagination-info {

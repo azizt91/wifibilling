@@ -1,7 +1,7 @@
 // Shared Client-Side Stisla v3 Pagination Helper
 // Reused across Pelanggan, Tagihan, and Pengeluaran without changing backend APIs.
 
-export const DEFAULT_PAGE_SIZE = 20;
+export const DEFAULT_PAGE_SIZE = 10;
 
 /**
  * Slices an array for the requested 1-based page and page size.
@@ -33,20 +33,21 @@ export function paginateArray(items, page = 1, pageSize = DEFAULT_PAGE_SIZE) {
 }
 
 function buildPageNumbers(currentPage, totalPages) {
-    if (totalPages <= 7) {
+    if (totalPages <= 5) {
         return Array.from({ length: totalPages }, (_, idx) => idx + 1);
     }
 
-    const pages = [1];
-    const start = Math.max(2, currentPage - 1);
-    const end = Math.min(totalPages - 1, currentPage + 1);
+    if (currentPage <= 2) {
+        const end = currentPage === 1 ? 2 : 3;
+        return [...Array.from({ length: end }, (_, i) => i + 1), '...', totalPages];
+    }
 
-    if (start > 2) pages.push('...');
-    for (let p = start; p <= end; p++) pages.push(p);
-    if (end < totalPages - 1) pages.push('...');
-    pages.push(totalPages);
+    if (currentPage >= totalPages - 1) {
+        const start = currentPage === totalPages ? totalPages - 1 : totalPages - 2;
+        return [1, '...', ...Array.from({ length: totalPages - start + 1 }, (_, i) => start + i)];
+    }
 
-    return pages;
+    return [1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages];
 }
 
 /**
@@ -67,7 +68,7 @@ export function renderPaginationBar(container, meta, options) {
 
     const rangeText = document.createElement('span');
     rangeText.className = 'text-xs text-muted-foreground selinggo-num';
-    rangeText.textContent = `Menampilkan ${meta.startItem}–${meta.endItem} dari ${meta.totalItems} ${itemLabel}`;
+    rangeText.innerHTML = `Menampilkan <strong class="selinggo-pagination-strong">${meta.startItem}&ndash;${meta.endItem}</strong> dari <strong class="selinggo-pagination-strong">${meta.totalItems}</strong> ${itemLabel}`;
 
     const sizeWrap = document.createElement('label');
     sizeWrap.className = 'selinggo-pagination-size';
@@ -77,6 +78,7 @@ export function renderPaginationBar(container, meta, options) {
     sizeSelect.className = 'select select--sm selinggo-pagination-select';
     sizeSelect.setAttribute('aria-label', 'Jumlah baris per halaman');
     [
+        { value: '10', label: '10' },
         { value: '20', label: '20' },
         { value: '50', label: '50' },
         { value: '100', label: '100' },
@@ -106,18 +108,22 @@ export function renderPaginationBar(container, meta, options) {
         const ul = document.createElement('ul');
         ul.className = 'pagination pagination--sm';
 
-        const createButton = (label, targetPage, { disabled = false, active = false, ariaLabel = '' } = {}) => {
+        const prevChevron = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>`;
+        const nextChevron = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`;
+
+        const createButton = (htmlContent, targetPage, { disabled = false, active = false, ariaLabel = '', isNav = false } = {}) => {
             const li = document.createElement('li');
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'pagination__button';
-            btn.textContent = label;
+            btn.className = `pagination__button ${isNav ? 'selinggo-pagination-nav' : 'selinggo-pagination-page'}`;
+            btn.innerHTML = htmlContent;
             if (ariaLabel) btn.setAttribute('aria-label', ariaLabel);
             if (disabled) {
                 btn.disabled = true;
                 btn.setAttribute('aria-disabled', 'true');
             }
             if (active) {
+                btn.classList.add('is-active');
                 btn.setAttribute('aria-current', 'page');
                 btn.setAttribute('data-state', 'active');
             }
@@ -130,9 +136,10 @@ export function renderPaginationBar(container, meta, options) {
             return li;
         };
 
-        ul.appendChild(createButton('‹', meta.currentPage - 1, {
+        ul.appendChild(createButton(`${prevChevron}<span>Sebelumnya</span>`, meta.currentPage - 1, {
             disabled: meta.currentPage <= 1,
             ariaLabel: 'Halaman sebelumnya',
+            isNav: true,
         }));
 
         buildPageNumbers(meta.currentPage, meta.totalPages).forEach((entry) => {
@@ -140,7 +147,7 @@ export function renderPaginationBar(container, meta, options) {
                 const li = document.createElement('li');
                 li.className = 'pagination__ellipsis';
                 li.setAttribute('aria-hidden', 'true');
-                li.textContent = '…';
+                li.textContent = '...';
                 ul.appendChild(li);
             } else {
                 ul.appendChild(createButton(String(entry), entry, {
@@ -150,9 +157,10 @@ export function renderPaginationBar(container, meta, options) {
             }
         });
 
-        ul.appendChild(createButton('›', meta.currentPage + 1, {
+        ul.appendChild(createButton(`<span>Berikutnya</span>${nextChevron}`, meta.currentPage + 1, {
             disabled: meta.currentPage >= meta.totalPages,
             ariaLabel: 'Halaman berikutnya',
+            isNav: true,
         }));
 
         nav.appendChild(ul);

@@ -1,5 +1,5 @@
 // Service Worker untuk PWA WiFi Billing System
-const CACHE_NAME = 'wifibilling-pwa-v3.1.1';
+const CACHE_NAME = 'wifibilling-pwa-v3.2.0';
 const urlsToCache = [
   './',
   './index.html',
@@ -36,6 +36,11 @@ const urlsToCache = [
   './pelanggan_riwayat_lunas.js',
   './pelanggan_info.js',
   './profile.js',
+  './assets/stisla/js/app-shell.js',
+  './assets/stisla/js/theme.js',
+  './assets/stisla/js/dialog.js',
+  './assets/stisla/js/pagination.js',
+  './assets/stisla/js/admin-shell-init.js',
   './assets/logo_192x192.png',
   './assets/logo_512x512.png',
   './assets/avatar_male.svg',

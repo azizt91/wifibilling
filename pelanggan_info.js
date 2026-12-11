@@ -1,6 +1,6 @@
 // pelanggan_info.js - Customer Help Center (Pusat Bantuan)
 import { supabase } from './supabase-client.js';
-import { requireRole } from './auth.js';
+import { requireRole } from './auth.js?v=6';
 import { getWhatsAppNumber, getAppSettings } from './apply-settings.js';
 
 let currentUser = null;

@@ -1,8 +1,9 @@
 import { supabase } from './supabase-client.js';
-import { requireRole, initLogout } from './auth.js';
+import { requireRole, initLogout } from './auth.js?v=6';
 import { getCurrentAdminName, showNotificationResult, sendCustomerPaymentNotification } from './whatsapp-notification.js'; // Pastikan `sendCustomerPaymentNotification` ada di sini
-import { receiptPrinter } from './receipt-printer.js?v=2.1.0';
-import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js';
+import { receiptPrinter } from './receipt-printer.js?v=2.1.1';
+import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js?v=3';
+import { showAlert, showConfirm, showToast } from './assets/stisla/js/dialog.js';
 
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -869,7 +870,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const batchIds = selectedIds.slice(0, limit);
             hideModal();
 
-            if (!confirm(`Kirim pesan WhatsApp ke ${batchIds.length} pelanggan (Batch ini)?\n\nTersisa ${totalToProcess - batchIds.length} pelanggan untuk batch selanjutnya jika dilewati limit.`)) {
+            const confirmed = await showConfirm(
+                `Kirim pesan WhatsApp ke ${batchIds.length} pelanggan (Batch ini)?\n\nTersisa ${totalToProcess - batchIds.length} pelanggan untuk batch selanjutnya jika dilewati limit.`,
+                { title: 'Kirim Broadcast WhatsApp', variant: 'info', confirmText: 'Ya, Kirim' }
+            );
+            if (!confirmed) {
                 return;
             }
 
@@ -986,7 +991,10 @@ document.addEventListener('DOMContentLoaded', () => {
             if (errors.length > 0) {
                 resultMsg += `\nBeberapa Error:\n${errors.slice(0, 3).join('\n')}`;
             }
-            alert(`Broadcast Selesai!\n\n${resultMsg}`);
+            await showAlert(resultMsg, {
+                title: 'Broadcast Selesai!',
+                variant: skipped > 0 && sent === 0 ? 'warning' : 'success',
+            });
         });
     }
 
@@ -1514,7 +1522,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const totalDue = invoice.total_due || invoice.amount;
 
         // Confirmation dialog
-        const confirmMessage = `⚠️ BATALKAN PEMBAYARAN\n\n` +
+        const confirmMessage =
             `Pelanggan: ${customerName}\n` +
             `Periode: ${invoice.invoice_period || 'N/A'}\n` +
             `Jumlah: ${formatter.format(totalDue)}\n` +
@@ -1523,7 +1531,7 @@ document.addEventListener('DOMContentLoaded', () => {
             `Data pembayaran (tanggal & metode) akan dihapus.\n\n` +
             `Apakah Anda yakin ingin membatalkan pembayaran ini?`;
 
-        if (!confirm(confirmMessage)) {
+        if (!await showConfirm(confirmMessage, { title: 'Batalkan Pembayaran', variant: 'danger', confirmText: 'Ya, Batalkan' })) {
             return;
         }
 
@@ -1628,7 +1636,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const billPeriod = rowData.invoice_period || '';
 
         if (!whatsappNumber) {
-            alert('Nomor WhatsApp pelanggan tidak tersedia!');
+            showToast('Nomor WhatsApp pelanggan tidak tersedia!', 'warning');
             return;
         }
 
@@ -1709,7 +1717,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const confirmMessage = `Apakah Anda yakin ingin membuat tagihan untuk bulan ${targetMonthName} ${selectedYear}? Proses ini akan dijalankan untuk semua pelanggan aktif yang belum memiliki tagihan pada periode tersebut.`;
 
-                if (!confirm(confirmMessage)) {
+                if (!await showConfirm(confirmMessage, { title: 'Buat Tagihan Bulanan', variant: 'primary', confirmText: 'Ya, Buat Tagihan' })) {
                     return;
                 }
 
@@ -1854,11 +1862,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showSuccessNotification(message) {
-        showNotification(message, '#28a745', '✅');
+        showToast(message, 'success');
     }
 
     function showErrorNotification(message) {
-        showNotification(message, '#dc3545', '❌');
+        showToast(message, 'danger');
     }
 
     function showInstallmentModal(invoiceData) {
@@ -2230,23 +2238,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // Unified Stisla toast helper replaces old inline notification banner
     function showNotification(message, bgColor, icon) {
-        const notification = document.createElement('div');
-        notification.style.cssText = `position: fixed; top: 20px; right: 20px; background-color: ${bgColor}; color: white; padding: 15px 20px; border-radius: 8px; z-index: 1002; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2); animation: slideInRight 0.3s ease;`;
-        notification.innerHTML = `<div style="display: flex; align-items: center; gap: 10px;"><span>${icon}</span><span>${message}</span></div>`;
-        if (!document.getElementById('notification-styles')) {
-            const style = document.createElement('style');
-            style.id = 'notification-styles';
-            style.textContent = `@keyframes slideInRight { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } } @keyframes slideOutRight { from { transform: translateX(0); opacity: 1; } to { transform: translateX(100%); opacity: 0; } }`;
-            document.head.appendChild(style);
-        }
-        document.body.appendChild(notification);
-        setTimeout(() => {
-            if (notification.parentNode) {
-                notification.style.animation = 'slideOutRight 0.3s ease forwards';
-                notification.addEventListener('animationend', () => notification.remove());
-            }
-        }, 3000);
+        const variant = bgColor === '#28a745' ? 'success' : bgColor === '#dc3545' ? 'danger' : 'info';
+        showToast(message, variant);
     }
     // ===============================================
     // Action Menu & Delete Invoices Functions
@@ -2278,7 +2273,7 @@ document.addEventListener('DOMContentLoaded', () => {
     async function handleDeleteSingleInvoice(invoiceId, customerName, period, amount) {
         const formattedAmount = formatter.format(amount || 0);
         const confirmMsg = `Apakah Anda YAKIN ingin menghapus tagihan periode ${period} milik "${customerName}" (${formattedAmount})?\n\nTagihan yang dihapus tidak dapat dikembalikan.`;
-        if (!confirm(confirmMsg)) return;
+        if (!await showConfirm(confirmMsg, { title: 'Hapus Tagihan', variant: 'danger', confirmText: 'Ya, Hapus' })) return;
 
         showPaymentLoading('Menghapus tagihan...');
         try {
@@ -2309,7 +2304,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const count = selectedIds.length;
         const confirmMsg = `Apakah Anda YAKIN ingin menghapus ${count} tagihan terpilih?\n\nPERINGATAN: Tagihan yang dihapus akan hilang permanen!`;
-        if (!confirm(confirmMsg)) return;
+        if (!await showConfirm(confirmMsg, { title: 'Hapus Tagihan Massal', variant: 'danger', confirmText: 'Ya, Hapus Semua' })) return;
 
         showPaymentLoading(`Menghapus ${count} tagihan...`);
         try {

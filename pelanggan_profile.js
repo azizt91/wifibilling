@@ -1,6 +1,6 @@
 // pelanggan_profile.js - Customer Profile with Photo Upload
 import { supabase } from './supabase-client.js';
-import { checkAuth, requireRole } from './auth.js';
+import { checkAuth, requireRole } from './auth.js?v=6';
 
 let currentUser = null;
 let currentProfile = null;

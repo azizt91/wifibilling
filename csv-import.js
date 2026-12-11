@@ -1,5 +1,6 @@
 // csv-import.js - CSV Import Module for Pelanggan
 import { supabase } from './supabase-client.js';
+import { showAlert, showToast } from './assets/stisla/js/dialog.js';
 
 export function initializeCSVImport(fetchDataCallback) {
     // DOM Elements
@@ -60,7 +61,7 @@ export function initializeCSVImport(fetchDataCallback) {
             if (isCSV) {
                 handleFile(file);
             } else {
-                alert('Hanya file CSV yang diizinkan');
+                showToast('Hanya file CSV yang diizinkan', 'warning');
             }
         }
     });
@@ -156,7 +157,7 @@ export function initializeCSVImport(fetchDataCallback) {
         if (isCSV) {
             handleFile(file);
         } else {
-            alert('Hanya file CSV yang diizinkan');
+            showToast('Hanya file CSV yang diizinkan', 'warning');
         }
     }
 
@@ -166,12 +167,12 @@ export function initializeCSVImport(fetchDataCallback) {
             skipEmptyLines: true,
             complete: (results) => {
                 if (results.data.length === 0) {
-                    alert('File CSV kosong');
+                    showToast('File CSV kosong', 'warning');
                     return;
                 }
 
                 if (results.data.length > 500) {
-                    alert('Maksimal 500 baris per upload');
+                    showToast('Maksimal 500 baris per upload', 'warning');
                     return;
                 }
 
@@ -181,7 +182,7 @@ export function initializeCSVImport(fetchDataCallback) {
                 startImportBtn.disabled = false;
             },
             error: (error) => {
-                alert('Error parsing CSV: ' + error.message);
+                showToast('Error parsing CSV: ' + error.message, 'danger');
             }
         });
     }
@@ -213,14 +214,14 @@ export function initializeCSVImport(fetchDataCallback) {
 
     async function startImport() {
         if (!parsedData || parsedData.length === 0) {
-            alert('Tidak ada data untuk diimport');
+            showToast('Tidak ada data untuk diimport', 'warning');
             return;
         }
 
         // Validate data
         const { valid, errors } = validateCSVData(parsedData);
         if (!valid) {
-            alert('Data tidak valid:\n' + errors.join('\n'));
+            await showAlert('Data tidak valid:\n' + errors.join('\n'), { title: 'Validasi CSV Gagal', variant: 'danger' });
             return;
         }
 
@@ -237,7 +238,7 @@ export function initializeCSVImport(fetchDataCallback) {
         }
 
         if (dbPackages.length === 0) {
-            alert('Peringatan: Belum ada paket internet yang dibuat di menu Paket. Silakan tambahkan minimal satu paket terlebih dahulu agar pelanggan dapat dikaitkan.');
+            await showAlert('Belum ada paket internet yang dibuat di menu Paket. Silakan tambahkan minimal satu paket terlebih dahulu agar pelanggan dapat dikaitkan.', { title: 'Paket Belum Tersedia', variant: 'warning' });
             return;
         }
 

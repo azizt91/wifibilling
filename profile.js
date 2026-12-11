@@ -1,6 +1,7 @@
 // profile.js (Supabase Version - Unified SaaS Profile)
 import { supabase } from './supabase-client.js';
-import { requireRole, initLogout } from './auth.js';
+import { requireRole, initLogout } from './auth.js?v=6';
+import { showConfirm, showToast } from './assets/stisla/js/dialog.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     console.log('Profile page loaded, checking authentication...');
@@ -171,12 +172,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 .eq('id', currentUser.id);
             if (updateError) throw updateError;
 
-            alert('Foto profil berhasil diperbarui!');
+            showToast('Foto profil berhasil diperbarui!', 'success');
             await loadUserProfile();
 
         } catch (error) {
             console.error('Error uploading photo:', error);
-            alert(`Gagal mengunggah foto: ${error.message}`);
+            showToast(`Gagal mengunggah foto: ${error.message}`, 'danger');
         }
     }
 
@@ -185,7 +186,7 @@ document.addEventListener('DOMContentLoaded', async () => {
      */
     async function saveChanges() {
         if (!currentAdminData || !currentUser) {
-            alert('Error: Data admin belum siap untuk disimpan.');
+            showToast('Error: Data admin belum siap untuk disimpan.', 'danger');
             return;
         }
 
@@ -193,12 +194,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const newPassword = editPassword.value.trim();
 
         if (!newNama) {
-            alert('Nama Lengkap tidak boleh kosong.');
+            showToast('Nama Lengkap tidak boleh kosong.', 'warning');
             return;
         }
 
         if (newPassword && newPassword.length < 6) {
-            alert('Password baru harus minimal 6 karakter.');
+            showToast('Password baru harus minimal 6 karakter.', 'warning');
             return;
         }
 
@@ -223,13 +224,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             }
 
-            alert('Data profil dan keamanan berhasil disimpan!');
+            showToast('Data profil dan keamanan berhasil disimpan!', 'success');
             await loadUserProfile();
             if (editPassword) editPassword.value = '';
 
         } catch (error) {
             console.error('Error saving profile:', error);
-            alert(`Gagal menyimpan: ${error.message}`);
+            showToast(`Gagal menyimpan: ${error.message}`, 'danger');
         } finally {
             saveBtn.innerHTML = originalText;
             saveBtn.disabled = false;
@@ -257,7 +258,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     async function handleLogout() {
-        if (confirm('Yakin ingin keluar dari akun?')) {
+        const confirmed = await showConfirm('Yakin ingin keluar dari akun?', {
+            title: 'Konfirmasi Keluar',
+            variant: 'danger',
+            confirmText: 'Ya, Keluar',
+        });
+        if (confirmed) {
             try {
                 const { error } = await supabase.auth.signOut();
                 if (error) console.error('Logout error:', error);

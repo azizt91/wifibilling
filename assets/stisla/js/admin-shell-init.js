@@ -2,7 +2,7 @@
 // Runs alongside each page's own module without touching Supabase backend logic.
 
 import { supabase } from '../../../supabase-client.js';
-import { initLogout } from '../../../auth.js';
+import { initLogout } from '../../../auth.js?v=6';
 import { initNotificationBadge } from '../../../notification-badge.js';
 
 document.addEventListener('DOMContentLoaded', async () => {

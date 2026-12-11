@@ -1,5 +1,6 @@
 import { supabase } from './supabase-client.js';
-import { requireRole, initLogout } from './auth.js';
+import { requireRole, initLogout } from './auth.js?v=6';
+import { showAlert, showConfirm, showToast } from './assets/stisla/js/dialog.js';
 
 // Extended App Settings Module with Logo, WhatsApp, PWA settings
 export default class AppSettings {
@@ -460,13 +461,13 @@ _____________________________
         // Validate file
         const validTypes = ['image/png', 'image/jpeg', 'image/x-icon'];
         if (!validTypes.includes(file.type)) {
-            alert('Format file tidak valid. Gunakan PNG, JPG, atau ICO');
+            showToast('Format file tidak valid. Gunakan PNG, JPG, atau ICO', 'warning');
             return;
         }
 
         // Check file size (max 2MB)
         if (file.size > 2 * 1024 * 1024) {
-            alert('Ukuran file terlalu besar. Maksimal 2MB');
+            showToast('Ukuran file terlalu besar. Maksimal 2MB', 'warning');
             return;
         }
 
@@ -486,7 +487,7 @@ _____________________________
         const whatsapp = document.getElementById('whatsapp-input').value.trim();
 
         if (!appName) {
-            alert('Nama aplikasi tidak boleh kosong');
+            showToast('Nama aplikasi tidak boleh kosong', 'warning');
             return;
         }
 
@@ -597,7 +598,11 @@ _____________________________
             // Save receipt footer
             await this.saveReceiptFooter();
 
-            alert('✅ Pengaturan berhasil disimpan!\n\nRefresh browser (F5) untuk melihat semua perubahan.');
+            await showAlert('Pengaturan berhasil disimpan!\n\nRefresh browser (F5) untuk melihat semua perubahan.', {
+                title: 'Pengaturan Tersimpan',
+                variant: 'success',
+                confirmText: 'Lanjutkan',
+            });
             window.location.href = 'profile.html';
 
             // Reset uploaded files
@@ -605,7 +610,7 @@ _____________________________
 
         } catch (error) {
             console.error('Error saving settings:', error);
-            alert('❌ Gagal menyimpan pengaturan: ' + error.message);
+            await showAlert('Gagal menyimpan pengaturan: ' + error.message, { variant: 'danger' });
         } finally {
             if (saveBtn) {
                 saveBtn.textContent = originalText;
@@ -876,7 +881,11 @@ _____________________________
     }
 
     async resetWhatsAppTemplates() {
-        if (!confirm('Reset semua template WhatsApp ke format default?\n\nPerubahan belum disimpan ke server sebelum Anda mengklik tombol SIMPAN.')) {
+        const confirmed = await showConfirm(
+            'Reset semua template WhatsApp ke format default?\n\nPerubahan belum disimpan ke server sebelum Anda mengklik tombol SIMPAN.',
+            { title: 'Reset Template WhatsApp', variant: 'warning', confirmText: 'Ya, Reset' }
+        );
+        if (!confirmed) {
             return;
         }
 
@@ -902,10 +911,10 @@ _____________________________
             localWa.template_custom_message = defCustom;
             this.saveLocalWhatsAppSettings(localWa);
 
-            alert('✅ Semua template berhasil direset ke default!\n\nKlik tombol SIMPAN di bawah untuk menyimpan perubahan secara permanen.');
+            showToast('Semua template direset ke default. Klik Simpan Pengaturan untuk menyimpan permanen.', 'success');
         } catch (error) {
             console.error('Error resetting templates:', error);
-            alert('❌ Gagal reset template: ' + error.message);
+            await showAlert('Gagal reset template: ' + error.message, { variant: 'danger' });
         }
     }
 

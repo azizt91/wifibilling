@@ -1,6 +1,7 @@
 // paket.js - Package Management with CRUD (Stisla v3 Meridian UI, Supabase untouched)
 import { supabase } from './supabase-client.js';
-import { requireRole, initLogout } from './auth.js';
+import { requireRole, initLogout } from './auth.js?v=6';
+import { showConfirm, showToast } from './assets/stisla/js/dialog.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     await requireRole('ADMIN');
@@ -20,7 +21,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const formTitle = document.getElementById('form-title');
     const formHeading = document.getElementById('form-heading');
     const saveBtnText = document.getElementById('save-btn-text');
-    const backToPelangganBtn = document.getElementById('back-to-pelanggan');
     const desktopBadge = document.getElementById('desktop-package-badge');
 
     // Initial Setup
@@ -29,15 +29,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Event Listeners
     function initializeEventListeners() {
-        backToPelangganBtn?.addEventListener('click', () => (window.location.href = 'pelanggan.html'));
-        document.getElementById('back-from-form')?.addEventListener('click', (e) => {
+        document.getElementById('back-from-form')?.addEventListener('click', async (e) => {
             e.preventDefault();
-            if (confirm('Yakin ingin kembali? Perubahan yang belum disimpan akan hilang.')) {
+            if (await showConfirm('Yakin ingin kembali? Perubahan yang belum disimpan akan hilang.', { title: 'Batalkan Perubahan', variant: 'warning', confirmText: 'Ya, Kembali' })) {
                 switchView('list');
             }
         });
-        document.getElementById('cancel-btn')?.addEventListener('click', () => {
-            if (confirm('Yakin ingin membatalkan? Perubahan yang belum disimpan akan hilang.')) {
+        document.getElementById('cancel-btn')?.addEventListener('click', async () => {
+            if (await showConfirm('Yakin ingin membatalkan? Perubahan yang belum disimpan akan hilang.', { title: 'Batalkan Perubahan', variant: 'warning', confirmText: 'Ya, Batalkan' })) {
                 switchView('list');
             }
         });
@@ -251,7 +250,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         const pkg = allPackages.find((p) => p.id === packageId);
         if (!pkg) return;
 
-        if (!confirm(`Yakin ingin menghapus paket "${pkg.package_name}"?\n\nPeringatan: Pelanggan yang menggunakan paket ini akan terpengaruh.`)) {
+        const confirmed = await showConfirm(
+            `Yakin ingin menghapus paket "${pkg.package_name}"?\n\nPeringatan: Pelanggan yang menggunakan paket ini akan terpengaruh.`,
+            { title: 'Hapus Paket Internet', variant: 'danger', confirmText: 'Ya, Hapus' }
+        );
+        if (!confirmed) {
             return;
         }
 
@@ -294,15 +297,5 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function showError(message) {
         showToast(message, 'danger');
-    }
-
-    function showToast(message, variant) {
-        const toast = document.createElement('div');
-        toast.className = `selinggo-toast selinggo-toast--${variant}`;
-        toast.textContent = message;
-        document.body.appendChild(toast);
-        setTimeout(() => {
-            if (toast.parentNode) toast.remove();
-        }, 3000);
     }
 });

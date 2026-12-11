@@ -1,6 +1,8 @@
 // laporan.js - Comprehensive Reports Module
 import { supabase } from './supabase-client.js';
-import { requireRole, initLogout } from './auth.js';
+import { requireRole, initLogout } from './auth.js?v=6';
+import { showToast } from './assets/stisla/js/dialog.js';
+import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js?v=3';
 
 document.addEventListener('DOMContentLoaded', async () => {
     console.log('Laporan page loaded');
@@ -24,6 +26,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     let filteredInvoices = [];
     let filteredExpenses = [];
     let combinedData = []; // Gabungan invoices dan expenses untuk display
+    let currentPage = 1;
+    let pageSize = DEFAULT_PAGE_SIZE;
     let currentTenantName = 'WiFi Billing System';
     let currentFilters = {
         periode: 'all',
@@ -55,6 +59,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const loadingState = document.getElementById('loading-state');
     const tableContainer = document.getElementById('table-container');
     const tableBody = document.getElementById('table-body');
+    const laporanPagination = document.getElementById('laporan-pagination');
     const emptyState = document.getElementById('empty-state');
     const dataCount = document.getElementById('data-count');
 
@@ -401,6 +406,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // ============================================
 
     function updateDisplay() {
+        currentPage = 1;
         updateSummary();
         updateTable();
     }
@@ -482,9 +488,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         emptyState.classList.add('hidden');
         dataCount.textContent = `Menampilkan ${combinedData.length} data (${filteredInvoices.length} pendapatan, ${filteredExpenses.length} pengeluaran)`;
 
-        tableBody.innerHTML = '';
+        renderTablePage();
+    }
 
-        combinedData.forEach((item, index) => {
+    function renderTablePage() {
+        tableBody.innerHTML = '';
+        if (laporanPagination) laporanPagination.innerHTML = '';
+
+        const pageMeta = paginateArray(combinedData, currentPage, pageSize);
+        currentPage = pageMeta.currentPage;
+        const startIndex = pageMeta.startItem > 0 ? pageMeta.startItem - 1 : 0;
+
+        pageMeta.slice.forEach((item, idx) => {
             const row = document.createElement('tr');
 
             const statusBadge = item.type === 'expense'
@@ -497,7 +512,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 : `<span style="color: var(--color-success);">+${formatter.format(item.amount)}</span>`;
 
             row.innerHTML = `
-                <td class="text-muted-foreground selinggo-num">${index + 1}</td>
+                <td class="text-muted-foreground selinggo-num">${startIndex + idx + 1}</td>
                 <td class="font-medium">${item.customerName}</td>
                 <td class="text-xs text-muted-foreground"><code>${item.customerIdpl}</code></td>
                 <td>${item.description}</td>
@@ -509,6 +524,22 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             tableBody.appendChild(row);
         });
+
+        if (laporanPagination) {
+            renderPaginationBar(laporanPagination, pageMeta, {
+                itemLabel: 'transaksi',
+                onPageChange: (nextPage) => {
+                    currentPage = nextPage;
+                    renderTablePage();
+                    tableContainer.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                },
+                onPageSizeChange: (nextSize) => {
+                    pageSize = nextSize;
+                    currentPage = 1;
+                    renderTablePage();
+                },
+            });
+        }
     }
 
     function getStatusBadge(status) {
@@ -525,6 +556,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         loadingState.classList.remove('hidden');
         tableContainer.classList.add('hidden');
         emptyState.classList.add('hidden');
+        if (laporanPagination) laporanPagination.innerHTML = '';
     }
 
     function hideLoading() {
@@ -534,11 +566,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     function showEmptyState() {
         emptyState.classList.remove('hidden');
         tableContainer.classList.add('hidden');
+        if (laporanPagination) laporanPagination.innerHTML = '';
         dataCount.textContent = 'Menampilkan 0 data';
     }
 
     function showError(message) {
-        alert(message);
+        showToast(message, 'danger');
     }
 
     // ============================================
@@ -733,14 +766,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function showSuccessNotification(message) {
-        const notification = document.createElement('div');
-        notification.className = 'selinggo-toast selinggo-toast--success';
-        notification.textContent = message;
-        document.body.appendChild(notification);
-
-        setTimeout(() => {
-            notification.remove();
-        }, 3000);
+        showToast(message, 'success');
     }
 
     // ============================================

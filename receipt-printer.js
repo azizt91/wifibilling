@@ -8,6 +8,7 @@
  */
 
 import { supabase } from './supabase-client.js';
+import { showAlert } from './assets/stisla/js/dialog.js';
 
 class ReceiptPrinter {
     constructor() {
@@ -68,7 +69,7 @@ class ReceiptPrinter {
      */
     async openReceipt(invoiceData) {
         if (!invoiceData) {
-            alert('Data tagihan tidak valid');
+            await showAlert('Data tagihan tidak valid', { variant: 'danger' });
             return;
         }
 
@@ -737,7 +738,10 @@ class ReceiptPrinter {
      */
     async printBluetooth() {
         if (!navigator.bluetooth) {
-            alert('Browser ini belum mendukung Web Bluetooth API.\n\nGunakan Google Chrome atau Microsoft Edge (di Android atau Windows/PC/Laptop), atau klik tombol "Cetak PC / Driver" sebagai gantinya.');
+            await showAlert(
+                'Browser ini belum mendukung Web Bluetooth API.\n\nGunakan Google Chrome atau Microsoft Edge (di Android atau Windows/PC/Laptop), atau klik tombol "Cetak PC / Driver" sebagai gantinya.',
+                { title: 'Bluetooth Tidak Didukung', variant: 'warning' }
+            );
             return;
         }
 
@@ -834,7 +838,10 @@ class ReceiptPrinter {
         } catch (error) {
             console.error('Bluetooth print error:', error);
             if (error.name !== 'NotFoundError') {
-                alert(`Gagal mencetak via Bluetooth: ${error.message}\n\nTips: Anda juga bisa menggunakan tombol "Cetak PC / Driver" untuk mencetak ke printer bluetooth yang sudah dipasangkan (paired) di Windows / Android.`);
+                await showAlert(
+                    `Gagal mencetak via Bluetooth: ${error.message}\n\nTips: Anda juga bisa menggunakan tombol "Cetak PC / Driver" untuk mencetak ke printer bluetooth yang sudah dipasangkan (paired) di Windows / Android.`,
+                    { title: 'Cetak Bluetooth Gagal', variant: 'danger' }
+                );
             }
             btn.innerHTML = origText;
             btn.disabled = false;
@@ -987,7 +994,7 @@ ${data.footerText}`;
                 btn.innerHTML = orig;
             }, 2000);
         } catch (e) {
-            alert('Gagal menyalin teks otomatis. Silakan salin secara manual.');
+            await showAlert('Gagal menyalin teks otomatis. Silakan salin secara manual.', { variant: 'warning' });
         }
     }
 }

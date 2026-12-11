@@ -1,8 +1,9 @@
 // pelanggan.js (Supabase Version - FINAL & COMPLETE with Event Delegation)
 import { supabase } from './supabase-client.js';
-import { requireRole, initLogout } from './auth.js';
-import { initializeCSVImport } from './csv-import.js?v=2.1';
-import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js';
+import { requireRole, initLogout } from './auth.js?v=6';
+import { initializeCSVImport } from './csv-import.js?v=2.2';
+import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js?v=3';
+import { showAlert, showConfirm, showToast } from './assets/stisla/js/dialog.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     await requireRole('ADMIN');
@@ -152,16 +153,21 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Event Listeners using Event Delegation
     function initializeEventListeners() {
-        document.body.addEventListener('click', (event) => {
+        document.body.addEventListener('click', async (event) => {
             const button = event.target.closest('button');
             if (!button) return;
 
             const id = button.id;
 
             if (id === 'back-from-form' || id === 'cancel-btn' || id === 'back-from-detail') {
-                if (id !== 'back-from-detail' && confirm('Yakin ingin kembali? Perubahan yang belum disimpan akan hilang.')) {
-                    switchView(lastView);
-                } else if (id === 'back-from-detail') {
+                if (id !== 'back-from-detail') {
+                    const confirmed = await showConfirm('Yakin ingin kembali? Perubahan yang belum disimpan akan hilang.', {
+                        title: 'Batalkan Perubahan',
+                        variant: 'warning',
+                        confirmText: 'Ya, Kembali',
+                    });
+                    if (confirmed) switchView(lastView);
+                } else {
                     switchView('list');
                 }
                 return;
@@ -613,7 +619,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     async function handleDeleteCustomer() {
         if (!currentEditingProfileId) {
-            alert('Data pelanggan tidak ditemukan');
+            showToast('Data pelanggan tidak ditemukan', 'danger');
             return;
         }
 
@@ -625,27 +631,31 @@ document.addEventListener('DOMContentLoaded', async () => {
             .single();
 
         if (fetchError || !profile) {
-            alert('Gagal mengambil data pelanggan');
+            showToast('Gagal mengambil data pelanggan', 'danger');
             return;
         }
 
         // Confirmation dialog
-        const confirmMessage = `⚠️ PERHATIAN: Hapus Pelanggan\n\n` +
+        const confirmMessage =
             `Nama: ${profile.full_name}\n` +
             `ID: ${profile.idpl}\n\n` +
             `Tindakan ini akan menghapus:\n` +
-            `✓ Akun login (Supabase Auth)\n` +
-            `✓ Data profil pelanggan\n` +
-            `✓ Semua riwayat tagihan\n\n` +
+            `• Akun login (Supabase Auth)\n` +
+            `• Data profil pelanggan\n` +
+            `• Semua riwayat tagihan\n\n` +
             `Data yang dihapus TIDAK DAPAT dikembalikan!\n\n` +
             `Apakah Anda yakin ingin menghapus pelanggan ini?`;
 
-        if (!confirm(confirmMessage)) {
+        if (!await showConfirm(confirmMessage, { title: 'Hapus Pelanggan', variant: 'danger', confirmText: 'Lanjutkan' })) {
             return;
         }
 
         // Double confirmation for safety
-        const finalConfirm = confirm('Konfirmasi terakhir: Yakin ingin melanjutkan penghapusan?');
+        const finalConfirm = await showConfirm('Konfirmasi terakhir: Yakin ingin melanjutkan penghapusan permanen?', {
+            title: 'Konfirmasi Terakhir',
+            variant: 'danger',
+            confirmText: 'Ya, Hapus Permanen',
+        });
         if (!finalConfirm) {
             return;
         }
@@ -690,7 +700,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
 
             // Success notification
-            alert(`✅ Pelanggan "${profile.full_name}" berhasil dihapus!\n\nData yang dihapus:\n- Akun login\n- Profil pelanggan\n- Riwayat tagihan`);
+            await showAlert(
+                `Pelanggan "${profile.full_name}" berhasil dihapus!\n\nData yang dihapus:\n- Akun login\n- Profil pelanggan\n- Riwayat tagihan`,
+                { title: 'Pelanggan Dihapus', variant: 'success' }
+            );
 
             // Reset state and refresh
             currentEditingProfileId = null;
@@ -699,7 +712,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         } catch (error) {
             console.error('Error deleting customer:', error);
-            alert(`❌ Gagal menghapus pelanggan:\n${error.message}`);
+            await showAlert(`Gagal menghapus pelanggan:\n${error.message}`, { title: 'Gagal Menghapus', variant: 'danger' });
 
             // Re-enable button
             const deleteBtn = document.getElementById('delete-customer-icon-btn');
@@ -835,7 +848,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const isEditing = !!currentEditingProfileId;
 
         if (isEditing) {
-            if (!confirm('Yakin ingin menyimpan perubahan?')) return;
+            const confirmed = await showConfirm('Yakin ingin menyimpan perubahan data pelanggan?', {
+                title: 'Simpan Perubahan',
+                variant: 'primary',
+                confirmText: 'Ya, Simpan',
+            });
+            if (!confirmed) return;
             setButtonLoading(saveBtn, true, 'Update');
 
             const statusValue = document.getElementById('customer-status').value;
@@ -1145,8 +1163,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     }
 
-    function showSuccessNotification(message) { alert(message); }
-    function showErrorNotification(message) { alert(message); }
+    function showSuccessNotification(message) { showToast(message, 'success'); }
+    function showErrorNotification(message) { showToast(message, 'danger'); }
 
     async function handleExportCSV() {
         try {
@@ -1160,7 +1178,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (error) throw error;
 
             if (!profiles || profiles.length === 0) {
-                alert('Tidak ada data pelanggan untuk diexport.');
+                showToast('Tidak ada data pelanggan untuk diexport.', 'info');
                 return;
             }
 
@@ -1238,7 +1256,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         } catch (err) {
             console.error('Error exporting CSV:', err);
-            alert('Gagal mengeksport data CSV: ' + err.message);
+            showToast('Gagal mengeksport data CSV: ' + err.message, 'danger');
         }
     }
 
@@ -1249,19 +1267,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     let mapMarker = null;
 
     function showLocationToast(message, type = 'success') {
-        let toast = document.getElementById('location-toast');
-        if (!toast) {
-            toast = document.createElement('div');
-            toast.id = 'location-toast';
-            document.body.appendChild(toast);
-        }
-        const bg = type === 'success' ? 'bg-emerald-600' : (type === 'error' ? 'bg-red-600' : 'bg-gray-800');
-        toast.className = `fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold text-white flex items-center gap-2 transition-all duration-300 ${bg}`;
-        toast.textContent = message;
-        clearTimeout(toast.timeoutId);
-        toast.timeoutId = setTimeout(() => {
-            toast.className = 'hidden';
-        }, 3200);
+        const variant = type === 'error' ? 'danger' : (type === 'success' ? 'success' : 'info');
+        showToast(message, variant, 3200);
     }
 
     function parseLocationInput(text) {
