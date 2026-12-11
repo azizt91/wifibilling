@@ -29,7 +29,7 @@ class PWAInstaller {
     async registerServiceWorker() {
         if ('serviceWorker' in navigator) {
             try {
-                const registration = await navigator.serviceWorker.register('./sw.js');
+                const registration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
                 console.log('PWA: Service Worker registered successfully', registration);
                 
                 // Handle service worker updates

@@ -2,7 +2,7 @@
 import { supabase } from './supabase-client.js';
 import { requireRole, initLogout } from './auth.js?v=6';
 import { initializeCSVImport } from './csv-import.js?v=2.2';
-import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js?v=3';
+import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js?v=4';
 import { showAlert, showConfirm, showToast } from './assets/stisla/js/dialog.js';
 
 document.addEventListener('DOMContentLoaded', async () => {

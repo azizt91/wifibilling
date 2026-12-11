@@ -2,7 +2,7 @@
 import { supabase } from './supabase-client.js';
 import { requireRole, initLogout } from './auth.js?v=6';
 import { showToast } from './assets/stisla/js/dialog.js';
-import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js?v=3';
+import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js?v=4';
 
 document.addEventListener('DOMContentLoaded', async () => {
     console.log('Laporan page loaded');

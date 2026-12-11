@@ -2,7 +2,7 @@ import { supabase } from './supabase-client.js';
 import { requireRole, initLogout } from './auth.js?v=6';
 import { getCurrentAdminName, showNotificationResult, sendCustomerPaymentNotification } from './whatsapp-notification.js'; // Pastikan `sendCustomerPaymentNotification` ada di sini
 import { receiptPrinter } from './receipt-printer.js?v=2.1.1';
-import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js?v=3';
+import { paginateArray, renderPaginationBar, DEFAULT_PAGE_SIZE } from './assets/stisla/js/pagination.js?v=4';
 import { showAlert, showConfirm, showToast } from './assets/stisla/js/dialog.js';
 
 

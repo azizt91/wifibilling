@@ -101,7 +101,7 @@ export function renderPaginationBar(container, meta, options) {
     infoSide.appendChild(sizeWrap);
     bar.appendChild(infoSide);
 
-    if (meta.totalPages > 1) {
+    if (meta.totalPages >= 1) {
         const nav = document.createElement('nav');
         nav.setAttribute('aria-label', 'Navigasi halaman');
 
